@@ -6,3 +6,5 @@
 # Dependencies and build output
 node_modules/
 dist/
+
+# Published site ID (tracked on purpose): .sites/nebs-t/site-id
