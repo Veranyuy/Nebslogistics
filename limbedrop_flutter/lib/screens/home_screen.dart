@@ -231,7 +231,7 @@ class _HomeScreenState extends State<HomeScreen>
                       child: _entranceCard(
                         0,
                         _ServiceCard(
-                          icon: Icons.local_fire_department_rounded,
+                          image: 'assets/images/services/food_vendors.png',
                           title: 'Food Vendors',
                           sub: 'Local meals & grills',
                           onTap: () => state.openVendor('half-mile'),
@@ -243,7 +243,7 @@ class _HomeScreenState extends State<HomeScreen>
                       child: _entranceCard(
                         1,
                         _ServiceCard(
-                          icon: Icons.local_gas_station_rounded,
+                          image: 'assets/images/services/gas_assistance.png',
                           title: 'Gas Assistance',
                           sub: 'Refill swap & cylinders',
                           onTap: () => state.open(AppScreen.gas),
@@ -262,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen>
                       child: _entranceCard(
                         2,
                         _ServiceCard(
-                          icon: Icons.shopping_cart_rounded,
+                          image: 'assets/images/services/market_shopping.png',
                           title: 'Market Shopping',
                           sub: 'Custom market list & pickup',
                           onTap: () => state.open(AppScreen.parcel),
@@ -274,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen>
                       child: _entranceCard(
                         3,
                         _ServiceCard(
-                          icon: Icons.bolt_rounded,
+                          image: 'assets/images/services/send_parcel.png',
                           title: 'Send a Parcel',
                           sub: 'Fast city courier',
                           onTap: () => state.open(AppScreen.parcel),
@@ -293,7 +293,7 @@ class _HomeScreenState extends State<HomeScreen>
                       child: _entranceCard(
                         4,
                         _ServiceCard(
-                          icon: Icons.storefront_rounded,
+                          image: 'assets/images/services/local_shops.png',
                           title: 'Local Shops',
                           sub: 'Supermarkets & provisions',
                           onTap: () => state.openVendor('bota-market'),
@@ -305,7 +305,7 @@ class _HomeScreenState extends State<HomeScreen>
                       child: _entranceCard(
                         5,
                         _ServiceCard(
-                          icon: Icons.local_pharmacy_rounded,
+                          image: 'assets/images/services/pharmacy_errands.png',
                           title: 'Pharmacy & Errands',
                           sub: 'Medicine pickup & tasks',
                           onTap: () => state.open(AppScreen.parcel),
@@ -397,12 +397,12 @@ class _IconBox extends StatelessWidget {
 
 class _ServiceCard extends StatefulWidget {
   const _ServiceCard({
-    required this.icon,
+    required this.image,
     required this.title,
     required this.sub,
     required this.onTap,
   });
-  final IconData icon;
+  final String image;
   final String title;
   final String sub;
   final VoidCallback onTap;
@@ -457,27 +457,30 @@ class _ServiceCardState extends State<_ServiceCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 34,
-                  height: 34,
+                  width: 48,
+                  height: 48,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFFDCFCE7), Color(0xFFBBF7D0)],
-                    ),
-                    borderRadius: BorderRadius.circular(11),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.75),
+                      color: Colors.white.withValues(alpha: 0.85),
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: kBrand.withValues(alpha: 0.16),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
+                        color: kBrand.withValues(alpha: 0.12),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
                       ),
                     ],
                   ),
-                  child: Icon(widget.icon, size: 17, color: kGreen),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(13),
+                    child: Image.asset(
+                      widget.image,
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 FittedBox(

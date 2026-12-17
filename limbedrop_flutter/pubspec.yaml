@@ -26,6 +26,7 @@ flutter:
     - assets/img/dishes/
     - assets/img/gas/
     - assets/img/vendors/
+    - assets/images/services/
 
   fonts:
     - family: Inter
