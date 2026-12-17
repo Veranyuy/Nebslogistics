@@ -1,0 +1,1937 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEBS T Logistics — Limbe | Mobile App Prototype</title>
+    <style>
+      :root {
+        --forest: #1e5e3a;
+        --forest-2: #164e30;
+        --emerald: #10b981;
+        --slate: #1e293b;
+        --muted: #64748b;
+        --line: #e3ebe6;
+        --soft: #f2f8f4;
+        --white: #ffffff;
+        --w: 390px;
+        --h: 844px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        min-height: 100vh;
+        font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+        color: var(--slate);
+        background-color: #f7faf8;
+        background-image:
+          linear-gradient(rgba(30, 94, 58, 0.055) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(30, 94, 58, 0.055) 1px, transparent 1px),
+          radial-gradient(95% 55% at 50% 0%, #e9f5ee 0%, rgba(247, 250, 248, 0) 72%);
+        background-size:
+          34px 34px,
+          34px 34px,
+          100% 100%;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* ---------------- canvas + masthead ---------------- */
+
+      .canvas {
+        padding: 46px 40px 56px;
+        min-height: 100vh;
+      }
+
+      .masthead {
+        max-width: 1180px;
+        margin: 0 auto 40px;
+        text-align: center;
+      }
+
+      .emblem {
+        width: 66px;
+        height: 66px;
+        margin: 0 auto 18px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(150deg, var(--emerald) 0%, var(--forest) 100%);
+        box-shadow: 0 14px 26px -12px rgba(30, 94, 58, 0.6);
+        color: #fff;
+      }
+
+      .emblem svg {
+        width: 36px;
+        height: 36px;
+      }
+
+      .masthead h1 {
+        margin: 0;
+        font-size: 27px;
+        line-height: 1.25;
+        font-weight: 700;
+        letter-spacing: -0.7px;
+        color: var(--slate);
+      }
+
+      .masthead h1 .sep {
+        color: var(--emerald);
+        font-weight: 400;
+        padding: 0 2px;
+      }
+
+      .masthead h1 .sub-part {
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      .masthead p {
+        margin: 10px 0 0;
+        font-size: 14px;
+        color: var(--muted);
+        letter-spacing: 0.1px;
+      }
+
+      .masthead .rule {
+        width: 74px;
+        height: 3px;
+        margin: 20px auto 0;
+        border-radius: 3px;
+        background: linear-gradient(90deg, var(--emerald), var(--forest));
+      }
+
+      /* ---------------- rail of screens ---------------- */
+
+      .rail {
+        display: flex;
+        justify-content: flex-start;
+        overflow-x: auto;
+        padding-bottom: 10px;
+        scrollbar-width: thin;
+      }
+
+      .rail-inner {
+        display: flex;
+        gap: 26px;
+        margin: 0 auto;
+        transform-origin: top center;
+      }
+
+      /* ---------------- screen shell ---------------- */
+
+      .screen {
+        position: relative;
+        flex: 0 0 auto;
+        width: var(--w);
+        height: var(--h);
+        display: flex;
+        flex-direction: column;
+        background: var(--white);
+        border-radius: 26px;
+        overflow: hidden;
+        box-shadow:
+          0 34px 64px -34px rgba(16, 45, 33, 0.42),
+          0 0 0 1px rgba(16, 45, 33, 0.07);
+      }
+
+      .icon {
+        width: 20px;
+        height: 20px;
+        flex: none;
+      }
+
+      .icon.lg {
+        width: 24px;
+        height: 24px;
+      }
+
+      /* ---------------- shared pieces ---------------- */
+
+      .topbar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 18px 20px 14px;
+      }
+
+      .iconbtn {
+        width: 38px;
+        height: 38px;
+        flex: none;
+        border: 0;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        background: var(--soft);
+        color: var(--forest);
+      }
+
+      .logo-badge {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(150deg, var(--emerald), var(--forest));
+        color: #fff;
+        flex: none;
+      }
+
+      .logo-badge svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      .body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        padding: 2px 20px 0;
+      }
+
+      .push {
+        margin-top: auto;
+      }
+
+      .cta-bar {
+        margin-top: auto;
+        padding: 14px 0 16px;
+      }
+
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1.1px;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .sec-title {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+
+      .sec-title h3 {
+        margin: 0;
+        font-size: 15.5px;
+        font-weight: 700;
+        letter-spacing: -0.2px;
+      }
+
+      .sec-title a {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--emerald);
+        text-decoration: none;
+      }
+
+      .btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        width: 100%;
+        padding: 16px 18px;
+        border: 0;
+        border-radius: 16px;
+        font: 600 14.5px/1 inherit;
+        font-family: inherit;
+        color: #fff;
+        background: linear-gradient(120deg, var(--forest) 0%, #1a7a4a 100%);
+        box-shadow: 0 14px 24px -16px rgba(30, 94, 58, 0.9);
+      }
+
+      .btn.ghost {
+        color: var(--forest);
+        background: #fff;
+        box-shadow: inset 0 0 0 1.5px var(--line);
+      }
+
+      .tabbar {
+        flex: none;
+        display: flex;
+        padding: 10px 8px 18px;
+        border-top: 1px solid var(--line);
+        background: #fff;
+      }
+
+      .tab {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+        font-size: 10.5px;
+        font-weight: 600;
+        color: #93a3ae;
+        text-decoration: none;
+      }
+
+      .tab svg {
+        width: 21px;
+        height: 21px;
+      }
+
+      .tab.on {
+        color: var(--forest);
+      }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--emerald);
+        flex: none;
+      }
+
+      /* ================= 1. HOME ================= */
+
+      .home-head {
+        flex: none;
+        padding: 18px 20px 12px;
+      }
+
+      .home-top {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+      }
+
+      .home-brand {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .home-brand strong {
+        display: block;
+        font-size: 13.5px;
+        letter-spacing: 0.2px;
+        font-weight: 800;
+        color: var(--forest);
+      }
+
+      .home-brand span {
+        display: block;
+        margin-top: 2px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 1.4px;
+        color: var(--muted);
+      }
+
+      .bell {
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--soft);
+        color: var(--forest);
+        position: relative;
+        flex: none;
+      }
+
+      .bell::after {
+        content: '';
+        position: absolute;
+        top: 9px;
+        right: 10px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--emerald);
+        box-shadow: 0 0 0 2px #fff;
+      }
+
+      .loc {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        margin-top: 12px;
+        padding: 8px 13px 8px 11px;
+        border-radius: 999px;
+        background: var(--soft);
+        color: var(--forest);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .loc .icon {
+        width: 15px;
+        height: 15px;
+      }
+
+      .hero {
+        flex: none;
+        padding: 18px;
+        border-radius: 22px;
+        color: #fff;
+        background:
+          radial-gradient(120% 120% at 100% 0%, rgba(16, 185, 129, 0.5) 0%, rgba(16, 185, 129, 0) 55%),
+          linear-gradient(150deg, var(--forest) 10%, #14512f 100%);
+        box-shadow: 0 18px 32px -24px rgba(30, 94, 58, 0.9);
+      }
+
+      .hero h2 {
+        margin: 0;
+        font-size: 17px;
+        line-height: 1.32;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+      }
+
+      .hero p {
+        margin: 7px 0 14px;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.78);
+      }
+
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: #fff;
+        color: #94a3b8;
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: -0.1px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+
+      .search .icon {
+        width: 16px;
+        height: 16px;
+        color: var(--forest);
+      }
+
+      .services {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 11px;
+      }
+
+      .svc {
+        padding: 13px;
+        border-radius: 18px;
+        background: #fff;
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+
+      .svc .thumb {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        object-fit: cover;
+        display: block;
+      }
+
+      .svc .thumb-ico {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        background: linear-gradient(150deg, var(--emerald), var(--forest));
+      }
+
+      .svc h4 {
+        margin: 10px 0 3px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: -0.2px;
+      }
+
+      .svc p {
+        margin: 0;
+        font-size: 10.5px;
+        line-height: 1.42;
+        color: var(--muted);
+      }
+
+      .pop-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 11px;
+      }
+
+      .pop {
+        border-radius: 18px;
+        overflow: hidden;
+        background: #fff;
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+
+      .pop img {
+        display: block;
+        width: 100%;
+        height: 82px;
+        object-fit: cover;
+      }
+
+      .pop .txt {
+        padding: 9px 11px 11px;
+      }
+
+      .pop strong {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: -0.2px;
+      }
+
+      .pop span {
+        display: block;
+        margin-top: 4px;
+        font-size: 10.5px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+
+      .pop span b {
+        color: #f5a623;
+      }
+
+      /* ================= 2. MENU ================= */
+
+      .vendor-title {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .vendor-title h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .vendor-title span {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-top: 3px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+
+      .vendor-title span b {
+        color: #f5a623;
+        font-weight: 700;
+      }
+
+      .banner {
+        position: relative;
+        flex: none;
+        height: 138px;
+        border-radius: 20px;
+        overflow: hidden;
+        background: #dfeae3;
+      }
+
+      .banner img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .banner .tag {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        padding: 7px 11px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.94);
+        font-size: 10.5px;
+        font-weight: 700;
+        color: var(--forest);
+      }
+
+      .pills {
+        display: flex;
+        gap: 8px;
+        flex: none;
+      }
+
+      .pill {
+        padding: 9px 14px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--slate);
+        background: var(--soft);
+        white-space: nowrap;
+      }
+
+      .pill.on {
+        background: var(--forest);
+        color: #fff;
+      }
+
+      .menu-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 9px;
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+
+      .menu-item img {
+        width: 52px;
+        height: 52px;
+        border-radius: 12px;
+        object-fit: cover;
+        flex: none;
+      }
+
+      .menu-item .mi-txt {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .menu-item h4 {
+        margin: 0;
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: -0.2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .menu-item .price {
+        display: block;
+        margin-top: 4px;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--forest);
+      }
+
+      .plus {
+        width: 30px;
+        height: 30px;
+        flex: none;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        background: var(--emerald);
+        color: #fff;
+      }
+
+      .cartbar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 14px 16px;
+        padding: 12px 14px 12px 16px;
+        border-radius: 18px;
+        color: #fff;
+        background: linear-gradient(120deg, var(--forest), #17794a);
+        box-shadow: 0 18px 30px -18px rgba(30, 94, 58, 0.85);
+      }
+
+      .cartbar .cb-txt {
+        flex: 1;
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: 0.1px;
+      }
+
+      .cartbar .cb-txt b {
+        font-weight: 800;
+      }
+
+      .cartbar .go {
+        padding: 10px 13px;
+        border-radius: 12px;
+        background: #fff;
+        color: var(--forest);
+        font-size: 11px;
+        font-weight: 800;
+        white-space: nowrap;
+      }
+
+      /* ================= 3. GAS ================= */
+
+      .chips {
+        display: flex;
+        gap: 8px;
+      }
+
+      .chip {
+        flex: 1 1 0;
+        justify-content: center;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 8px;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: inset 0 0 0 1px var(--line);
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+
+      .chip img {
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        object-fit: cover;
+        display: block;
+        flex: none;
+      }
+
+      .chip.on {
+        box-shadow: inset 0 0 0 1.5px var(--forest);
+        color: var(--forest);
+        background: var(--soft);
+      }
+
+      .sizes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 11px;
+      }
+
+      .size {
+        position: relative;
+        padding: 15px 13px;
+        border-radius: 18px;
+        background: #fff;
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+
+      .size.on {
+        background: var(--soft);
+        box-shadow: inset 0 0 0 2px var(--forest);
+      }
+
+      .size .kicker {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .size b {
+        display: block;
+        margin: 5px 0 2px;
+        font-size: 21px;
+        font-weight: 800;
+        letter-spacing: -0.6px;
+        color: var(--slate);
+      }
+
+      .size p {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--forest);
+      }
+
+      .size .tick {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--forest);
+        color: #fff;
+      }
+
+      .size .tick svg {
+        width: 13px;
+        height: 13px;
+      }
+
+      .option {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 14px;
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+
+      .option.on {
+        background: var(--soft);
+        box-shadow: inset 0 0 0 1.5px var(--forest);
+      }
+
+      .radio {
+        width: 20px;
+        height: 20px;
+        flex: none;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 1.5px #c7d5cd;
+        display: grid;
+        place-items: center;
+      }
+
+      .option.on .radio {
+        box-shadow: inset 0 0 0 2px var(--forest);
+      }
+
+      .option.on .radio::after {
+        content: '';
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--forest);
+      }
+
+      .option .op-txt {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .option strong {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: -0.1px;
+      }
+
+      .option span {
+        display: block;
+        margin-top: 3px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .field {
+        padding: 12px 14px;
+        border-radius: 15px;
+        background: #fff;
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+
+      .field label {
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.9px;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .field .val {
+        margin-top: 6px;
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1.4;
+        color: var(--slate);
+      }
+
+      .field .val.ph {
+        color: #94a3b8;
+        font-weight: 500;
+      }
+
+      .field.accent {
+        background: var(--soft);
+        box-shadow: inset 0 0 0 1.5px rgba(30, 94, 58, 0.28);
+      }
+
+      .field.accent .val {
+        color: var(--forest);
+        font-weight: 800;
+        font-size: 16px;
+        letter-spacing: -0.3px;
+      }
+
+      .field.tall {
+        padding-bottom: 16px;
+      }
+
+      .field.tall .val {
+        min-height: 58px;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      /* ================= 5. TRACKING ================= */
+
+      .track-head {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 18px 20px 12px;
+      }
+
+      .track-head h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+      }
+
+      .track-head span {
+        display: block;
+        margin-top: 2px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+
+      .status-pill {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 11px;
+        border-radius: 999px;
+        background: #e8f8f0;
+        color: var(--forest);
+        font-size: 10.5px;
+        font-weight: 700;
+      }
+
+      .summary {
+        padding: 15px;
+        border-radius: 18px;
+        background:
+          radial-gradient(110% 120% at 100% 0%, rgba(16, 185, 129, 0.32) 0%, rgba(16, 185, 129, 0) 60%),
+          linear-gradient(150deg, var(--forest), #14512f);
+        color: #fff;
+      }
+
+      .summary .row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .summary .row p {
+        margin: 0;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.82);
+      }
+
+      .summary .row b {
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: -0.4px;
+        white-space: nowrap;
+      }
+
+      .summary .meta {
+        margin-top: 11px;
+        padding-top: 11px;
+        border-top: 1px solid rgba(255, 255, 255, 0.18);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 10.5px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.85);
+      }
+
+      .steps {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .step {
+        position: relative;
+        display: flex;
+        gap: 13px;
+        padding-bottom: 6px;
+      }
+
+      .step .rail-line {
+        position: absolute;
+        left: 10px;
+        top: 22px;
+        bottom: -4px;
+        width: 2px;
+        background: var(--line);
+      }
+
+      .step.done .rail-line,
+      .step.active .rail-line {
+        background: rgba(16, 185, 129, 0.45);
+      }
+
+      .step:last-child .rail-line {
+        display: none;
+      }
+
+      .marker {
+        position: relative;
+        z-index: 1;
+        width: 22px;
+        height: 22px;
+        flex: none;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: #fff;
+        box-shadow: inset 0 0 0 2px var(--line);
+      }
+
+      .marker svg {
+        width: 12px;
+        height: 12px;
+      }
+
+      .step.done .marker {
+        background: var(--emerald);
+        color: #fff;
+        box-shadow: none;
+      }
+
+      .step.active .marker {
+        background: var(--forest);
+        color: #fff;
+        box-shadow: none;
+      }
+
+      .step.active .marker::after {
+        content: '';
+        position: absolute;
+        inset: -6px;
+        border-radius: 50%;
+        border: 2px solid rgba(16, 185, 129, 0.5);
+        animation: pulse 1.8s ease-out infinite;
+      }
+
+      @keyframes pulse {
+        0% {
+          transform: scale(0.7);
+          opacity: 0.9;
+        }
+        70% {
+          transform: scale(1.35);
+          opacity: 0;
+        }
+        100% {
+          opacity: 0;
+        }
+      }
+
+      .step .st-txt {
+        flex: 1;
+        min-width: 0;
+        padding-top: 2px;
+      }
+
+      .step strong {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: -0.1px;
+      }
+
+      .step p {
+        margin: 2px 0 0;
+        font-size: 11px;
+        line-height: 1.4;
+        color: var(--muted);
+      }
+
+      .step.active strong {
+        color: var(--forest);
+      }
+
+      .rider-chip {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-top: 8px;
+        padding: 7px 10px 7px 7px;
+        border-radius: 999px;
+        background: var(--soft);
+      }
+
+      .rider-chip img {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .rider-chip .rc-txt {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .rider-chip b {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .rider-chip span {
+        display: block;
+        font-size: 9.5px;
+        color: var(--muted);
+        margin: 1px 0 0;
+      }
+
+      .bike-badge {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: #fff;
+        color: var(--forest);
+        box-shadow: 0 1px 4px rgba(16, 45, 33, 0.12);
+        flex: none;
+      }
+
+      .bike-badge svg {
+        width: 15px;
+        height: 15px;
+      }
+
+      .track-actions {
+        flex: none;
+        display: flex;
+        gap: 9px;
+        padding: 0 16px 16px;
+      }
+
+      .track-actions .btn {
+        flex: 1 1 0;
+        width: auto;
+        padding: 14px 10px;
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+
+      /* ================= 6. RIDER ================= */
+
+      .rider-head {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 18px 20px 14px;
+      }
+
+      .rider-head img {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+        flex: none;
+        box-shadow: 0 0 0 2.5px #fff, 0 0 0 4.5px rgba(16, 185, 129, 0.3);
+      }
+
+      .rider-head .rh-txt {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .rider-head .rh-txt span {
+        display: block;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .rider-head .rh-txt strong {
+        display: block;
+        margin-top: 3px;
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: -0.3px;
+      }
+
+      .active-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 6px;
+        padding: 5px 9px;
+        border-radius: 999px;
+        background: #e8f8f0;
+        color: var(--forest);
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+      }
+
+      .earn-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 15px 16px;
+        border-radius: 18px;
+        background:
+          radial-gradient(90% 130% at 100% 0%, rgba(16, 185, 129, 0.38) 0%, rgba(16, 185, 129, 0) 62%),
+          linear-gradient(150deg, var(--forest), #134d2e);
+        color: #fff;
+      }
+
+      .earn-banner .eb-txt span {
+        display: block;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.7);
+      }
+
+      .earn-banner .eb-txt b {
+        display: block;
+        margin-top: 4px;
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: -0.6px;
+      }
+
+      .earn-banner .eb-jobs {
+        text-align: right;
+      }
+
+      .earn-banner .eb-jobs b {
+        display: block;
+        font-size: 18px;
+        font-weight: 800;
+      }
+
+      .earn-banner .eb-jobs span {
+        display: block;
+        margin-top: 3px;
+        font-size: 10px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.75);
+      }
+
+      .jobcard {
+        border-radius: 20px;
+        padding: 15px;
+        background: #fff;
+        box-shadow: inset 0 0 0 1px var(--line), 0 16px 30px -26px rgba(16, 45, 33, 0.7);
+      }
+
+      .jobcard .jc-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .badge-new {
+        padding: 5px 9px;
+        border-radius: 999px;
+        background: #fdf0e6;
+        color: #b45309;
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.8px;
+      }
+
+      .jobcard h3 {
+        margin: 0;
+        font-size: 14.5px;
+        font-weight: 800;
+        letter-spacing: -0.3px;
+      }
+
+      .jobcard .route {
+        margin-top: 13px;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+
+      .jobrow {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+      }
+
+      .jobrow .k {
+        width: 62px;
+        flex: none;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.7px;
+        text-transform: uppercase;
+        color: var(--muted);
+        padding-top: 2px;
+      }
+
+      .jobrow .v {
+        flex: 1;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+
+      .jobrow .v small {
+        display: block;
+        margin-top: 2px;
+        font-size: 10.5px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+
+      .earn-row {
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px dashed var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .earn-row .er-l span {
+        display: block;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.7px;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .earn-row .er-l b {
+        display: block;
+        margin-top: 3px;
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: -0.3px;
+        color: var(--forest);
+      }
+
+      .earn-row .collect {
+        text-align: right;
+        padding: 8px 11px;
+        border-radius: 12px;
+        background: var(--soft);
+      }
+
+      .earn-row .collect span {
+        display: block;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .earn-row .collect b {
+        display: block;
+        margin-top: 2px;
+        font-size: 12.5px;
+        font-weight: 800;
+        color: var(--slate);
+      }
+
+      .job-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+        align-items: stretch;
+      }
+
+      .job-actions .btn {
+        width: 100%;
+        min-width: 0;
+        padding: 13px 8px;
+        font-size: 11.5px;
+        letter-spacing: 0.2px;
+        white-space: nowrap;
+      }
+
+      .job-actions .btn:first-child {
+        overflow: hidden;
+      }
+
+      .job-actions .btn.ghost {
+        width: auto;
+        padding: 13px 10px;
+        font-size: 11px;
+        letter-spacing: 0;
+      }
+
+      .earn-row .er-l {
+        min-width: 0;
+      }
+
+      /* ---------------- small screens ---------------- */
+
+      @media (max-width: 900px) {
+        .canvas {
+          padding: 28px 16px 36px;
+        }
+        .masthead h1 {
+          font-size: 21px;
+        }
+        .masthead p {
+          font-size: 12.5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-bike" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="5.2" cy="16.8" r="3.1" />
+        <circle cx="18.8" cy="16.8" r="3.1" />
+        <path d="M6.4 14.2 10 7.4h3.9M13.9 7.4l3.5 7.1M9.4 12.2h5.4M8.2 9.2h2.6" />
+      </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 8.4a6 6 0 1 0-12 0c0 6.4-2.6 7.6-2.6 7.6h17.2S18 14.8 18 8.4" />
+        <path d="M13.8 20a2.1 2.1 0 0 1-3.6 0" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m6 9 6 6 6-6" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.6-3.6" />
+      </symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 10.5c0 5.4-8 11-8 11s-8-5.6-8-11a8 8 0 1 1 16 0Z" />
+        <circle cx="12" cy="10.3" r="2.7" />
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 12H5M11 6l-6 6 6 6" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m20 6-11 11-5-5" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+        <path d="M12 5.5v13M5.5 12h13" />
+      </symbol>
+      <symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 4h2.2l2.3 11.2h11l2-8H6.4" />
+        <circle cx="9.4" cy="19.2" r="1.5" />
+        <circle cx="17.6" cy="19.2" r="1.5" />
+      </symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6.5 3.5h3l1.5 4-2 1.5a11.5 11.5 0 0 0 5.9 5.9l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7 2 2 0 0 1 6.5 3.5Z" />
+      </symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.5 11.8a8.4 8.4 0 0 1-12.3 7.5L4 20.5l1.3-4.3A8.4 8.4 0 1 1 20.5 11.8Z" />
+        <path d="M8.8 11.8h.01M12.5 11.8h.01M16.2 11.8h.01" />
+      </symbol>
+      <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.2 10.6 12 3.4l8.8 7.2V20a.8.8 0 0 1-.8.8h-4.7v-6H8.7v6H4A.8.8 0 0 1 3.2 20Z" />
+      </symbol>
+      <symbol id="i-orders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 8.2 12 4l7 4.2v7.6L12 20l-7-4.2Z" />
+        <path d="M5 8.2 12 12.4l7-4.2M12 12.4V20" />
+      </symbol>
+      <symbol id="i-errand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.4" />
+        <path d="M12 8.2v7.6M8.2 12h7.6" />
+      </symbol>
+      <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="8.4" r="3.6" />
+        <path d="M4.8 20.2a7.2 7.2 0 0 1 14.4 0" />
+      </symbol>
+      <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 7.6 12 3.4l7.5 4.2v8.8L12 20.6 4.5 16.4Z" />
+        <path d="M4.5 7.6 12 11.8l7.5-4.2M12 11.8v8.8" />
+      </symbol>
+      <symbol id="i-ledger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4.6" y="3.4" width="14.8" height="17.2" rx="2.4" />
+        <path d="M8.4 8.2h7.2M8.4 12h7.2M8.4 15.8h4.2" />
+      </symbol>
+      <symbol id="i-fleet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6.5h10v9H3z" />
+        <path d="M13 9.5h4l3 3.2v2.8h-7z" />
+        <circle cx="7" cy="18.2" r="1.6" />
+        <circle cx="17" cy="18.2" r="1.6" />
+      </symbol>
+    </svg>
+
+    <div class="canvas">
+      <header class="masthead">
+        <div class="emblem">
+          <svg><use href="#i-bike" /></svg>
+        </div>
+        <h1>NEBS T LOGISTICS — LIMBE <span class="sep">|</span> <span class="sub-part">Mobile App Prototype</span></h1>
+        <p>Sourcing &amp; Delivery Ecosystem • Partner: Dr. Samuel Bike • Transport &amp; Trust</p>
+        <div class="rule"></div>
+      </header>
+
+      <div class="rail">
+        <div class="rail-inner">
+          <!-- ============ 1. HOME ============ -->
+          <section class="screen">
+            <div class="home-head">
+              <div class="home-top">
+                <div class="logo-badge"><svg><use href="#i-bike" /></svg></div>
+                <div class="home-brand">
+                  <strong>NEBS T LOGISTICS</strong>
+                  <span>LIMBE</span>
+                </div>
+                <div class="bell"><svg class="icon"><use href="#i-bell" /></svg></div>
+              </div>
+              <div class="loc">
+                <svg class="icon"><use href="#i-pin" /></svg>
+                Limbe • Half Mile
+                <svg class="icon" style="width: 13px; height: 13px"><use href="#i-chevron" /></svg>
+              </div>
+            </div>
+
+            <div class="body">
+              <div class="hero">
+                <h2>Hello! What can NEBS T source or deliver for you today?</h2>
+                <p>We Can Source Out Anything You Need In Limbe.</p>
+                <div class="search">
+                  <svg class="icon"><use href="#i-search" /></svg>
+                  Search food, cooking gas, groceries, or errands...
+                </div>
+              </div>
+
+              <div class="services">
+                <div class="svc">
+                  <img class="thumb" src="/img/dishes/roasted-fish.jpg" alt="" />
+                  <h4>Order Food</h4>
+                  <p>Popular chop spots &amp; grills (roasted fish &amp; Ndolé)</p>
+                </div>
+                <div class="svc">
+                  <img class="thumb" src="/img/gas/tradex.jpg" alt="" />
+                  <h4>Cooking Gas</h4>
+                  <p>Refill swap &amp; new bottles (Tradex &amp; Total cylinders)</p>
+                </div>
+                <div class="svc">
+                  <img class="thumb" src="/img/dishes/tomatoes.jpg" alt="" />
+                  <h4>Groceries &amp; Shops</h4>
+                  <p>Provisions &amp; market essentials</p>
+                </div>
+                <div class="svc">
+                  <div class="thumb-ico"><svg class="icon"><use href="#i-box" /></svg></div>
+                  <h4>Source Anything</h4>
+                  <p>Custom errands, parcel &amp; courier delivery</p>
+                </div>
+              </div>
+
+              <div class="sec-title">
+                <h3>Popular Restaurants &amp; Shops</h3>
+                <a href="#">See all</a>
+              </div>
+
+              <div class="pop-grid">
+                <div class="pop">
+                  <img src="/img/vendors/half-mile.jpg" alt="" />
+                  <div class="txt">
+                    <strong>Half Mile Chop House</strong>
+                    <span><b>4.8 ★</b> • 25 min</span>
+                  </div>
+                </div>
+                <div class="pop">
+                  <img src="/img/vendors/down-beach.jpg" alt="" />
+                  <div class="txt">
+                    <strong>Down Beach Grill</strong>
+                    <span><b>4.6 ★</b> • 30 min</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <nav class="tabbar">
+              <a class="tab on" href="#"><svg><use href="#i-home" /></svg>Home</a>
+              <a class="tab" href="#"><svg><use href="#i-orders" /></svg>Orders</a>
+              <a class="tab" href="#"><svg><use href="#i-errand" /></svg>Errand Request</a>
+              <a class="tab" href="#"><svg><use href="#i-user" /></svg>Account</a>
+            </nav>
+          </section>
+
+          <!-- ============ 2. MENU ============ -->
+          <section class="screen">
+            <div class="topbar">
+              <div class="iconbtn"><svg class="icon"><use href="#i-back" /></svg></div>
+              <div class="vendor-title">
+                <h2>Half Mile Kitchen &amp; Grill</h2>
+                <span><b>4.8 ★</b> (120+ orders) • Half Mile</span>
+              </div>
+            </div>
+
+            <div class="body">
+              <div class="banner">
+                <img src="/img/dishes/roasted-fish.jpg" alt="" />
+                <div class="tag">Roasted fish &amp; plantains • Today's grill</div>
+              </div>
+
+              <div class="pills">
+                <div class="pill on">Popular</div>
+                <div class="pill">Local Dishes</div>
+                <div class="pill">Fast Food</div>
+                <div class="pill">Drinks</div>
+              </div>
+
+              <div class="menu-item">
+                <img src="/img/dishes/roasted-fish.jpg" alt="" />
+                <div class="mi-txt">
+                  <h4>Roasted Fish with Plantains</h4>
+                  <span class="price">4,000 XAF</span>
+                </div>
+                <div class="plus"><svg class="icon" style="width: 16px; height: 16px"><use href="#i-plus" /></svg></div>
+              </div>
+
+              <div class="menu-item">
+                <img src="/img/dishes/ndole.jpg" alt="" />
+                <div class="mi-txt">
+                  <h4>Ndolé with Miondo &amp; Beef</h4>
+                  <span class="price">3,500 XAF</span>
+                </div>
+                <div class="plus"><svg class="icon" style="width: 16px; height: 16px"><use href="#i-plus" /></svg></div>
+              </div>
+
+              <div class="menu-item">
+                <img src="/img/dishes/achou.jpg" alt="" />
+                <div class="mi-txt">
+                  <h4>Achou &amp; Yellow Soup</h4>
+                  <span class="price">3,000 XAF</span>
+                </div>
+                <div class="plus"><svg class="icon" style="width: 16px; height: 16px"><use href="#i-plus" /></svg></div>
+              </div>
+
+              <div class="menu-item">
+                <img src="/img/dishes/fried-rice.jpg" alt="" />
+                <div class="mi-txt">
+                  <h4>Fried Rice &amp; Grilled Chicken</h4>
+                  <span class="price">2,500 XAF</span>
+                </div>
+                <div class="plus"><svg class="icon" style="width: 16px; height: 16px"><use href="#i-plus" /></svg></div>
+              </div>
+            </div>
+
+            <div class="cartbar">
+              <svg class="icon"><use href="#i-cart" /></svg>
+              <div class="cb-txt"><b>1 item</b> • 4,000 XAF • Review &amp; Order</div>
+              <div class="go">Checkout</div>
+            </div>
+          </section>
+
+          <!-- ============ 3. GAS ============ -->
+          <section class="screen">
+            <div class="topbar">
+              <div class="iconbtn"><svg class="icon"><use href="#i-back" /></svg></div>
+              <div class="vendor-title">
+                <h2>Cooking Gas Swap &amp; Delivery</h2>
+                <span>Tradex • TotalEnergies • BOCOM • SCTM</span>
+              </div>
+              <div class="logo-badge" style="width: 36px; height: 36px"><svg style="width: 21px; height: 21px"><use href="#i-bike" /></svg></div>
+            </div>
+
+            <div class="body">
+              <div class="eyebrow">Choose brand</div>
+              <div class="chips">
+                <div class="chip on"><img src="/img/gas/tradex.jpg" alt="" />Tradex</div>
+                <div class="chip"><img src="/img/gas/total.jpg" alt="" />Total</div>
+                <div class="chip"><img src="/img/gas/bocom.jpg" alt="" />BOCOM</div>
+                <div class="chip"><img src="/img/gas/sctm.jpg" alt="" />SCTM</div>
+              </div>
+
+              <div class="eyebrow" style="margin-top: 3px">Cylinder size</div>
+              <div class="sizes">
+                <div class="size">
+                  <div class="kicker">Small</div>
+                  <b>6 kg</b>
+                  <p>3,200 XAF</p>
+                </div>
+                <div class="size on">
+                  <div class="tick"><svg><use href="#i-check" /></svg></div>
+                  <div class="kicker">Standard</div>
+                  <b>12.5 kg</b>
+                  <p>6,500 XAF</p>
+                </div>
+              </div>
+
+              <div class="option on">
+                <div class="radio"></div>
+                <div class="op-txt">
+                  <strong>Swap Empty Cylinder</strong>
+                  <span>Exchange your empty bottle at the depot</span>
+                </div>
+              </div>
+
+              <div class="option">
+                <div class="radio"></div>
+                <div class="op-txt">
+                  <strong>New Cylinder + Gas</strong>
+                  <span>Keep the bottle • +22,000 XAF</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Special instruction</label>
+                <div class="val ph">E.g., Mile 4, behind Presbyterian Church, call on arrival</div>
+              </div>
+
+              <div class="cta-bar">
+                <button class="btn">Add Gas to Order • 6,500 XAF</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ 4. SOURCE ANYTHING ============ -->
+          <section class="screen">
+            <div class="topbar">
+              <div class="iconbtn"><svg class="icon"><use href="#i-back" /></svg></div>
+              <div class="vendor-title">
+                <h2>Source Anything / Send Parcel</h2>
+                <span>Custom errand • NEBS T rider assigned in minutes</span>
+              </div>
+            </div>
+
+            <div class="body">
+              <div class="field tall">
+                <label>What should we buy or source?</label>
+                <div class="val">Buy 1 bag of rice, market provisions, or pick up a package</div>
+              </div>
+
+              <div class="field">
+                <label>Pickup landmark / shop</label>
+                <div class="val">Tradex Half Mile / Down Beach</div>
+              </div>
+
+              <div class="field">
+                <label>Drop-off landmark</label>
+                <div class="val">Mile 2, near Total Station</div>
+              </div>
+
+              <div class="field">
+                <label>Receiver phone</label>
+                <div class="val">Amadou (+237 675 22 11 00)</div>
+              </div>
+
+              <div class="field accent">
+                <label>Estimated delivery fee</label>
+                <div class="val">800 XAF</div>
+              </div>
+
+              <div class="cta-bar">
+                <button class="btn">Request NEBS T Sourcing • 800 XAF</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ 5. TRACKING ============ -->
+          <section class="screen">
+            <div class="track-head">
+              <div class="iconbtn"><svg class="icon"><use href="#i-back" /></svg></div>
+              <div>
+                <h2>Track Order #NEBS-4820</h2>
+                <span>Placed 12:30 PM • Dr. Samuel Bike</span>
+              </div>
+              <div class="status-pill"><span class="dot"></span>Live</div>
+            </div>
+
+            <div class="body">
+              <div class="summary">
+                <div class="row">
+                  <p>12.5kg Tradex Gas Swap (6,500 XAF) + 1,000 XAF Delivery</p>
+                  <b>7,500</b>
+                </div>
+                <div class="meta">
+                  <svg class="icon" style="width: 14px; height: 14px"><use href="#i-pin" /></svg>
+                  Mile 2, near Total Station
+                </div>
+              </div>
+
+              <div class="steps">
+                <div class="step done">
+                  <div class="rail-line"></div>
+                  <div class="marker"><svg><use href="#i-check" /></svg></div>
+                  <div class="st-txt">
+                    <strong>Order Received</strong>
+                    <p>12:30 PM • MTN MoMo confirmed</p>
+                  </div>
+                </div>
+
+                <div class="step done">
+                  <div class="rail-line"></div>
+                  <div class="marker"><svg><use href="#i-check" /></svg></div>
+                  <div class="st-txt">
+                    <strong>Assigned: Dr. Samuel Bike</strong>
+                    <div class="rider-chip">
+                      <img src="/img/team/dr-samuel-bike.jpg" alt="" />
+                      <div class="rc-txt">
+                        <b>NEBS T Rider</b>
+                        <span>4.9 ★ • 320 deliveries</span>
+                      </div>
+                      <div class="bike-badge"><svg><use href="#i-bike" /></svg></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="step active">
+                  <div class="rail-line"></div>
+                  <div class="marker"></div>
+                  <div class="st-txt">
+                    <strong>At Depot</strong>
+                    <p>Sourcing cylinder &amp; items • Tradex Half Mile</p>
+                  </div>
+                </div>
+
+                <div class="step">
+                  <div class="rail-line"></div>
+                  <div class="marker"></div>
+                  <div class="st-txt">
+                    <strong>On the Way to Mile 2</strong>
+                    <p>Estimated arrival 1:15 PM</p>
+                  </div>
+                </div>
+
+                <div class="step">
+                  <div class="marker"></div>
+                  <div class="st-txt">
+                    <strong>Delivered</strong>
+                    <p>Rider will call on arrival</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="track-actions">
+              <button class="btn"><svg class="icon"><use href="#i-phone" /></svg>Call Dr. Samuel</button>
+              <button class="btn ghost"><svg class="icon"><use href="#i-chat" /></svg>WhatsApp Chat</button>
+            </div>
+          </section>
+
+          <!-- ============ 6. RIDER ============ -->
+          <section class="screen">
+            <div class="rider-head">
+              <img src="/img/team/dr-samuel-bike.jpg" alt="" />
+              <div class="rh-txt">
+                <span>NEBS T Rider</span>
+                <strong>Dr. Samuel Bike</strong>
+                <div class="active-pill"><span class="dot"></span>ACTIVE TODAY</div>
+              </div>
+              <div class="bell"><svg class="icon"><use href="#i-bell" /></svg></div>
+            </div>
+
+            <div class="body">
+              <div class="earn-banner">
+                <div class="eb-txt">
+                  <span>Today</span>
+                  <b>14,500 XAF</b>
+                </div>
+                <div class="eb-jobs">
+                  <b>9</b>
+                  <span>completed jobs</span>
+                </div>
+              </div>
+
+              <div class="jobcard">
+                <div class="jc-top">
+                  <div class="badge-new">NEW ORDER</div>
+                  <h3>Gas Swap &amp; Food</h3>
+                </div>
+
+                <div class="route">
+                  <div class="jobrow">
+                    <div class="k">Pickup</div>
+                    <div class="v">Tradex Depot, Half Mile</div>
+                  </div>
+                  <div class="jobrow">
+                    <div class="k">Drop-off</div>
+                    <div class="v">Mile 4, near Presbyterian Church</div>
+                  </div>
+                  <div class="jobrow">
+                    <div class="k">Items</div>
+                    <div class="v">12.5kg Tradex Cylinder Swap + Ndolé</div>
+                  </div>
+                </div>
+
+                <div class="earn-row">
+                  <div class="er-l">
+                    <span>You earn</span>
+                    <b>1,500 XAF</b>
+                  </div>
+                  <div class="collect">
+                    <span>Collect</span>
+                    <b>10,000 XAF</b>
+                  </div>
+                </div>
+              </div>
+
+              <div class="job-actions push" style="padding-bottom: 14px">
+                <button class="btn">ACCEPT &amp; START JOB</button>
+                <button class="btn ghost">Call Customer</button>
+              </div>
+            </div>
+
+            <nav class="tabbar">
+              <a class="tab on" href="#"><svg><use href="#i-orders" /></svg>Jobs</a>
+              <a class="tab" href="#"><svg><use href="#i-ledger" /></svg>Earnings Ledger</a>
+              <a class="tab" href="#"><svg><use href="#i-fleet" /></svg>Manage Fleet</a>
+            </nav>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Scale the row of six screens to fit the canvas width, so all screens
+      // stay side by side on any monitor. Below the minimum scale the rail scrolls.
+      (function () {
+        var rail = document.querySelector('.rail')
+        var inner = document.querySelector('.rail-inner')
+        if (!rail || !inner) return
+
+        function fit() {
+          inner.style.transform = 'none'
+          var gap = 26
+          var count = inner.children.length
+          var natural = count * 390 + (count - 1) * gap
+          var pad = window.innerWidth <= 900 ? 32 : 80
+          var avail = window.innerWidth - pad
+          var scale = Math.min(1, avail / natural)
+          scale = Math.max(0.5, scale)
+          inner.style.transformOrigin = 'top left'
+          inner.style.transform = 'scale(' + scale + ')'
+          inner.style.width = natural + 'px'
+          rail.style.height = inner.firstElementChild.offsetHeight * scale + 'px'
+          rail.style.justifyContent = scale < 1 ? 'flex-start' : 'center'
+        }
+
+        fit()
+        window.addEventListener('resize', fit)
+      })()
+    </script>
+  </body>
+</html>

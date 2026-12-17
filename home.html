@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1E5E3A" />
+    <link rel="icon" href="data:," />
+    <title>NEBS T LOGISTICS LIMBE — Home</title>
+    <style>
+      :root {
+        --forest: #1e5e3a;
+        --forest-2: #17492d;
+        --emerald: #10b981;
+        --slate: #1e293b;
+        --muted: #64748b;
+        --line: #e4ede7;
+        --soft: #f3f9f5;
+        --mint: #eaf7ef;
+        --white: #ffffff;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        overflow: hidden;
+        background: var(--white);
+        color: var(--slate);
+        font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .app {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        max-width: 560px;
+        height: 100vh;
+        height: 100dvh;
+        margin: 0 auto;
+        overflow: hidden;
+        background: var(--white);
+      }
+
+      .icon {
+        width: 20px;
+        height: 20px;
+        flex: none;
+      }
+
+      /* ---------------- header ---------------- */
+
+      .head {
+        flex: none;
+        padding: 16px 18px 0;
+      }
+
+      .head-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .badge {
+        width: 44px;
+        height: 44px;
+        flex: none;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        background: var(--forest);
+        box-shadow: 0 0 0 3px #e6f5ec;
+      }
+
+      .badge svg {
+        width: 26px;
+        height: 26px;
+      }
+
+      .brand {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .brand strong {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+        color: var(--forest);
+        white-space: nowrap;
+      }
+
+      .brand strong i {
+        font-style: normal;
+        color: var(--emerald);
+        padding: 0 1px;
+      }
+
+      .brand span {
+        display: block;
+        margin-top: 3px;
+        font-size: 8.5px;
+        font-weight: 600;
+        letter-spacing: 1.15px;
+        text-transform: uppercase;
+        color: #8595a3;
+        white-space: nowrap;
+      }
+
+      .bell {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        flex: none;
+        margin-left: auto;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: var(--forest);
+        background: var(--soft);
+      }
+
+      .bell em {
+        position: absolute;
+        top: 9px;
+        right: 10px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--emerald);
+        box-shadow: 0 0 0 2px #fff;
+      }
+
+      .loc-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 13px;
+      }
+
+      .loc {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 12px 8px 10px;
+        border-radius: 999px;
+        background: #f1f8f4;
+        border: 1px solid #dcece3;
+        color: var(--forest);
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.1px;
+      }
+
+      .loc .icon {
+        width: 14px;
+        height: 14px;
+      }
+
+      .loc .chev {
+        width: 12px;
+        height: 12px;
+        margin-left: 1px;
+        color: #6b8a79;
+      }
+
+      /* ---------------- scroll area ---------------- */
+
+      .scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        scrollbar-width: none;
+      }
+
+      .scroll::-webkit-scrollbar {
+        display: none;
+      }
+
+      /* ---------------- welcome ---------------- */
+
+      .welcome {
+        padding: 14px 18px 0;
+      }
+
+      .hello {
+        margin: 0;
+        font-size: 27px;
+        line-height: 1.05;
+        font-weight: 800;
+        letter-spacing: -0.9px;
+        color: var(--slate);
+      }
+
+      .ask {
+        margin: 7px 0 0;
+        font-size: 12.5px;
+        line-height: 1.45;
+        font-weight: 600;
+        color: #48586b;
+        max-width: 300px;
+      }
+
+      .tag {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        margin: 9px 0 0;
+        font-size: 11px;
+        line-height: 1.4;
+        font-weight: 800;
+        color: var(--forest);
+        letter-spacing: 0.1px;
+      }
+
+      .tag::before {
+        content: '';
+        flex: none;
+        width: 3px;
+        height: 13px;
+        margin-top: 1px;
+        border-radius: 3px;
+        background: var(--emerald);
+      }
+
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 47px;
+        margin-top: 14px;
+        padding: 0 13px;
+        border-radius: 15px;
+        background: #fff;
+        border: 1px solid #dfeae3;
+        font-size: 11.5px;
+        font-weight: 500;
+        letter-spacing: -0.1px;
+        color: #8b9aa8;
+        white-space: nowrap;
+        overflow: hidden;
+        box-shadow: 0 8px 18px -16px rgba(30, 94, 58, 0.65);
+      }
+
+      .search .icon {
+        width: 17px;
+        height: 17px;
+        color: var(--forest);
+      }
+
+      .search em {
+        font-style: normal;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* ---------------- service cards ---------------- */
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        padding: 16px 18px 0;
+      }
+
+      .svc {
+        display: flex;
+        flex-direction: column;
+        padding: 9px 9px 12px;
+        border-radius: 18px;
+        background: #fff;
+        border: 1px solid var(--line);
+        text-decoration: none;
+        color: inherit;
+      }
+
+      .art {
+        height: 70px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        background: var(--mint);
+      }
+
+      .art.warm {
+        background: #fdf6e7;
+      }
+
+      .art.cool {
+        background: #eef4f8;
+      }
+
+      .art svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      .svc h3 {
+        margin: 10px 0 0;
+        font-size: 12.5px;
+        font-weight: 800;
+        letter-spacing: -0.25px;
+        color: var(--slate);
+      }
+
+      .svc p {
+        margin: 3px 0 0;
+        font-size: 10px;
+        line-height: 1.38;
+        font-weight: 500;
+        color: var(--muted);
+      }
+
+      /* ---------------- popular ---------------- */
+
+      .popular {
+        padding: 16px 18px 13px;
+      }
+
+      .sec-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .sec-title h3 {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 800;
+        letter-spacing: -0.3px;
+      }
+
+      .sec-title a {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--emerald);
+        text-decoration: none;
+      }
+
+      .sec-title a svg {
+        width: 12px;
+        height: 12px;
+        transform: rotate(-90deg);
+      }
+
+      .shop {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 8px;
+        border-radius: 16px;
+        background: #fff;
+        border: 1px solid var(--line);
+        text-decoration: none;
+        color: inherit;
+      }
+
+      .shop + .shop {
+        margin-top: 9px;
+      }
+
+      .shop img {
+        width: 68px;
+        height: 62px;
+        flex: none;
+        border-radius: 11px;
+        object-fit: cover;
+        background: var(--soft);
+      }
+
+      .shop .st {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .shop h4 {
+        margin: 0;
+        font-size: 12.5px;
+        font-weight: 800;
+        letter-spacing: -0.25px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .shop p {
+        margin: 3px 0 0;
+        font-size: 10px;
+        font-weight: 500;
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .shop .meta {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-top: 6px;
+        font-size: 9.5px;
+        font-weight: 700;
+        color: var(--forest);
+      }
+
+      .shop .meta b {
+        color: #f5a623;
+        font-weight: 800;
+      }
+
+      .shop .meta i {
+        font-style: normal;
+        color: #b8c5bd;
+      }
+
+      .shop .chev {
+        width: 14px;
+        height: 14px;
+        flex: none;
+        color: #a8b8ae;
+        transform: rotate(-90deg);
+      }
+
+      /* ---------------- bottom nav ---------------- */
+
+      .nav {
+        flex: none;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        align-items: start;
+        gap: 2px;
+        padding: 7px 6px 10px;
+        padding-bottom: max(10px, env(safe-area-inset-bottom));
+        border-top: 1px solid var(--line);
+        background: #fff;
+      }
+
+      .tab {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        padding: 3px 0;
+        font-size: 9.5px;
+        font-weight: 700;
+        color: #93a3ae;
+        text-decoration: none;
+        letter-spacing: -0.1px;
+        white-space: nowrap;
+      }
+
+      .tab .ico {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 27px;
+        border-radius: 9px;
+        color: #8b9ba7;
+      }
+
+      .tab .ico svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      .tab.on {
+        color: var(--forest);
+      }
+
+      .tab.on .ico {
+        background: #e6f5ec;
+        color: var(--forest);
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-bike" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="5.2" cy="16.8" r="3.1" />
+        <circle cx="18.8" cy="16.8" r="3.1" />
+        <path d="M6.4 14.2 10 7.4h3.9M13.9 7.4l3.5 7.1M9.4 12.2h5.4M8.2 9.2h2.6" />
+      </symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 8.4a6 6 0 1 0-12 0c0 6.4-2.6 7.6-2.6 7.6h17.2S18 14.8 18 8.4" />
+        <path d="M13.8 20a2.1 2.1 0 0 1-3.6 0" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m6 9 6 6 6-6" />
+      </symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 10.5c0 5.4-8 11-8 11s-8-5.6-8-11a8 8 0 1 1 16 0Z" />
+        <circle cx="12" cy="10.3" r="2.7" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.6-3.6" />
+      </symbol>
+      <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.2 10.6 12 3.4l8.8 7.2V20a.8.8 0 0 1-.8.8h-4.7v-6H8.7v6H4A.8.8 0 0 1 3.2 20Z" />
+      </symbol>
+      <symbol id="i-orders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 8.2 12 4l7 4.2v7.6L12 20l-7-4.2Z" />
+        <path d="M5 8.2 12 12.4l7-4.2M12 12.4V20" />
+      </symbol>
+      <symbol id="i-errand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.4" />
+        <path d="M12 8.2v7.6M8.2 12h7.6" />
+      </symbol>
+      <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="8.4" r="3.6" />
+        <path d="M4.8 20.2a7.2 7.2 0 0 1 14.4 0" />
+      </symbol>
+    </svg>
+
+    <main class="app">
+      <!-- ===== header ===== -->
+      <header class="head">
+        <div class="head-row">
+          <div class="badge">
+            <svg><use href="#i-bike" /></svg>
+          </div>
+          <div class="brand">
+            <strong>NEBS T LOGISTICS <i>•</i> LIMBE</strong>
+            <span>Sourcing &amp; Delivery Ecosystem</span>
+          </div>
+          <button class="bell" type="button" aria-label="Notifications">
+            <svg class="icon"><use href="#i-bell" /></svg>
+            <em></em>
+          </button>
+        </div>
+
+        <div class="loc-row">
+          <div class="loc">
+            <svg class="icon"><use href="#i-pin" /></svg>
+            Limbe • Half Mile
+            <svg class="chev"><use href="#i-chevron" /></svg>
+          </div>
+        </div>
+      </header>
+
+      <div class="scroll">
+        <!-- ===== welcome ===== -->
+        <section class="welcome">
+          <h1 class="hello">Hello!</h1>
+          <p class="ask">What can NEBS T source or deliver for you today?</p>
+          <p class="tag">We Can Source Out Anything You Need In Limbe.</p>
+
+          <div class="search">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <em>Search food, cooking gas, groceries, or errands...</em>
+          </div>
+        </section>
+
+        <!-- ===== services ===== -->
+        <div class="grid">
+          <!-- 1. Food -->
+          <a class="svc" href="#">
+            <div class="art">
+              <svg viewBox="0 0 132 76" fill="none" aria-hidden="true">
+                <ellipse cx="66" cy="56" rx="44" ry="8" fill="#dceee3" />
+                <ellipse cx="66" cy="47" rx="45" ry="17" fill="#ffffff" stroke="#d5e8dd" stroke-width="1.4" />
+                <ellipse cx="66" cy="46" rx="33" ry="10.5" fill="#f7fbf8" />
+                <!-- plantains -->
+                <circle cx="47" cy="55" r="6.4" fill="#eeb84c" stroke="#d8a238" stroke-width="1.2" />
+                <circle cx="47" cy="55" r="2.6" fill="#f6d68d" />
+                <circle cx="59" cy="57.5" r="6.4" fill="#eeb84c" stroke="#d8a238" stroke-width="1.2" />
+                <circle cx="59" cy="57.5" r="2.6" fill="#f6d68d" />
+                <!-- roasted fish -->
+                <path d="M43 42c4 8 13 13 24 13s20-4 25-11c-5-8-14-13-25-13S47 35 43 42Z" fill="#c2763f" />
+                <path d="M43 42c-1-4-5-8-9-9 1 6 1 12 0 18 4-2 8-5 9-9Z" fill="#a85f2e" />
+                <path d="M56 34c3 7 3 14 0 20M67 32c3 8 3 17 0 25M78 33c2 7 2 14 0 20" stroke="#9c5628" stroke-width="1.3" stroke-linecap="round" opacity=".55" />
+                <circle cx="86" cy="39" r="2.1" fill="#fff" />
+                <circle cx="86" cy="39" r="1" fill="#3f2413" />
+                <path d="M43 42h7" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".55" />
+                <!-- garnish -->
+                <path d="M98 45c5-4 10-4 14-1-4 4-9 5-14 1Z" fill="#10b981" />
+              </svg>
+            </div>
+            <h3>Order Food</h3>
+            <p>Popular chop spots &amp; grills</p>
+          </a>
+
+          <!-- 2. Gas -->
+          <a class="svc" href="#">
+            <div class="art warm">
+              <svg viewBox="0 0 132 76" fill="none" aria-hidden="true">
+                <!-- green Tradex cylinder -->
+                <rect x="38" y="28" width="34" height="38" rx="9" fill="#1e5e3a" />
+                <rect x="49" y="20" width="12" height="10" rx="3" fill="#1e5e3a" />
+                <rect x="52" y="15" width="6" height="7" rx="2" fill="#8fa3ae" />
+                <rect x="38" y="41" width="34" height="12" fill="#10b981" />
+                <rect x="44" y="45" width="16" height="2" rx="1" fill="#fff" opacity=".9" />
+                <rect x="44" y="49" width="10" height="1.6" rx=".8" fill="#fff" opacity=".6" />
+                <rect x="42" y="31" width="4" height="30" rx="2" fill="#fff" opacity=".13" />
+                <!-- yellow Total cylinder -->
+                <rect x="79" y="34" width="29" height="32" rx="8" fill="#f0b441" />
+                <rect x="88" y="27" width="11" height="9" rx="3" fill="#e5a72f" />
+                <rect x="91" y="22" width="5" height="6" rx="2" fill="#8fa3ae" />
+                <rect x="82" y="37" width="3.5" height="25" rx="1.8" fill="#fff" opacity=".3" />
+                <rect x="86" y="51" width="15" height="2" rx="1" fill="#1e293b" opacity=".22" />
+                <!-- ground -->
+                <rect x="46" y="66" width="54" height="2.4" rx="1.2" fill="#e4d7b8" />
+              </svg>
+            </div>
+            <h3>Cooking Gas</h3>
+            <p>Refill swap &amp; new bottles</p>
+          </a>
+
+          <!-- 3. Groceries -->
+          <a class="svc" href="#">
+            <div class="art">
+              <svg viewBox="0 0 132 76" fill="none" aria-hidden="true">
+                <!-- milk carton -->
+                <path d="M101 32h14v22h-14z" fill="#fff" stroke="#cfe4d9" stroke-width="1.3" />
+                <path d="M101 32l7-7.5 7 7.5z" fill="#eaf7ef" stroke="#cfe4d9" stroke-width="1.3" />
+                <rect x="101" y="38" width="14" height="6" fill="#eaf7ef" />
+                <rect x="101" y="32" width="3" height="22" fill="#f2f8f4" />
+                <!-- tomato -->
+                <circle cx="47" cy="35" r="7.4" fill="#e05a4d" />
+                <path d="M47 28.5c2-2 4-2.4 5-2-1 1.6-1.4 2.4-5 3Z" fill="#2f8f5b" />
+                <path d="M44 33c1.5-1 4-1 5.5 0" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".5" />
+                <!-- pepper -->
+                <ellipse cx="66" cy="36" rx="6.6" ry="4.6" transform="rotate(-24 66 36)" fill="#3a9e67" />
+                <path d="M71 31.5l3-2" stroke="#2f7f52" stroke-width="1.6" stroke-linecap="round" />
+                <!-- basket -->
+                <path d="M39 43h54l-6 23H45z" fill="#d9a363" />
+                <path d="M45 49h42M47 55h38M49 61h34" stroke="#b9864a" stroke-width="1.4" stroke-linecap="round" opacity=".65" />
+                <path d="M51 43V51M66 43v6M81 43V51" stroke="#b9864a" stroke-width="1.2" opacity=".5" />
+                <rect x="35" y="39" width="62" height="7" rx="3.5" fill="#c08c4e" />
+                <path d="M51 39c0-10 7-15 15-15s15 5 15 15" stroke="#c08c4e" stroke-width="3.2" fill="none" stroke-linecap="round" />
+              </svg>
+            </div>
+            <h3>Groceries &amp; Shops</h3>
+            <p>Provisions &amp; essentials</p>
+          </a>
+
+          <!-- 4. Source anything -->
+          <a class="svc" href="#">
+            <div class="art cool">
+              <svg viewBox="0 0 132 76" fill="none" aria-hidden="true">
+                <ellipse cx="72" cy="67" rx="46" ry="3" fill="#d7e4ed" />
+                <path d="M6 32h10M3 41h11M8 50h8" stroke="#bccfda" stroke-width="2.4" stroke-linecap="round" />
+                <!-- parcel box on the rear rack -->
+                <rect x="19" y="25" width="30" height="24" rx="4" fill="#10b981" />
+                <path d="M34 25v24" stroke="#fff" stroke-width="3" opacity=".9" />
+                <rect x="39" y="30" width="7" height="5" rx="1" fill="#fff" opacity=".85" />
+                <path d="M22 50h24" stroke="#0e9c6b" stroke-width="2" />
+                <!-- wheels -->
+                <circle cx="51" cy="56" r="10.5" fill="#fff" stroke="#1e5e3a" stroke-width="4" />
+                <circle cx="98" cy="56" r="10.5" fill="#fff" stroke="#1e5e3a" stroke-width="4" />
+                <!-- scooter body -->
+                <path d="M51 56 63 41h16l17 15" stroke="#1e5e3a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M93 40l6-6h4" stroke="#1e5e3a" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="104" cy="34" r="1.8" fill="#1e5e3a" />
+                <!-- courier -->
+                <circle cx="80" cy="20" r="6" fill="#1e293b" />
+                <path d="M82 22l3 2" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8" />
+                <path d="M78 27l-6 12" stroke="#1e293b" stroke-width="9" stroke-linecap="round" />
+                <path d="M80 29l8 9" stroke="#1e293b" stroke-width="5.5" stroke-linecap="round" />
+                <path d="M73 40l6 6-1 8" stroke="#1e5e3a" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <h3>Source Anything</h3>
+            <p>Custom errands &amp; parcels</p>
+          </a>
+        </div>
+
+        <!-- ===== popular ===== -->
+        <section class="popular">
+          <div class="sec-title">
+            <h3>Popular Restaurants &amp; Shops</h3>
+            <a href="#">See all<svg><use href="#i-chevron" /></svg></a>
+          </div>
+
+          <a class="shop" href="#">
+            <img src="/img/vendors/half-mile.jpg" alt="Half Mile Chop House" />
+            <div class="st">
+              <h4>Half Mile Chop House</h4>
+              <p>Roasted fish &amp; plantains</p>
+              <div class="meta"><b>4.8 ★</b><i>•</i> 25 min <i>•</i> 1.2 km</div>
+            </div>
+            <svg class="chev"><use href="#i-chevron" /></svg>
+          </a>
+
+          <a class="shop" href="#">
+            <img src="/img/vendors/down-beach.jpg" alt="Down Beach Grill" />
+            <div class="st">
+              <h4>Down Beach Grill</h4>
+              <p>Fresh fish by the beach</p>
+              <div class="meta"><b>4.6 ★</b><i>•</i> 30 min <i>•</i> 2.4 km</div>
+            </div>
+            <svg class="chev"><use href="#i-chevron" /></svg>
+          </a>
+        </section>
+      </div>
+
+      <!-- ===== bottom nav ===== -->
+      <nav class="nav">
+        <a class="tab on" href="#">
+          <span class="ico"><svg><use href="#i-home" /></svg></span>
+          Home
+        </a>
+        <a class="tab" href="#">
+          <span class="ico"><svg><use href="#i-orders" /></svg></span>
+          Orders
+        </a>
+        <a class="tab" href="#">
+          <span class="ico"><svg><use href="#i-errand" /></svg></span>
+          Errand Request
+        </a>
+        <a class="tab" href="#">
+          <span class="ico"><svg><use href="#i-user" /></svg></span>
+          Account
+        </a>
+      </nav>
+    </main>
+  </body>
+</html>

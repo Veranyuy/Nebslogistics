@@ -1,0 +1,35 @@
+{
+    "name": "NEBS T — Your City Assistant",
+    "short_name": "NEBS T",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#F1F5F9",
+    "theme_color": "#15803D",
+    "description": "Multi-city local logistics, errands and assistance. Launching in NEBS T – Limbe.",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
