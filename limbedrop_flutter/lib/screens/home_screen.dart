@@ -14,14 +14,52 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   final _search = TextEditingController();
+  late final AnimationController _entrance;
+  late final List<CurvedAnimation> _cardIn;
+  late final List<Animation<Offset>> _cardSlide;
+
+  @override
+  void initState() {
+    super.initState();
+    _entrance = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 360),
+    );
+    _cardIn = [
+      for (var i = 0; i < 6; i++)
+        CurvedAnimation(
+          parent: _entrance,
+          curve: Interval(
+            i * 0.08,
+            i * 0.08 + 0.55,
+            curve: Curves.easeOutCubic,
+          ),
+        ),
+    ];
+    _cardSlide = [
+      for (final a in _cardIn)
+        Tween(begin: const Offset(0, 0.12), end: Offset.zero).animate(a),
+    ];
+    _entrance.forward();
+  }
 
   @override
   void dispose() {
+    for (final a in _cardIn) {
+      a.dispose();
+    }
+    _entrance.dispose();
     _search.dispose();
     super.dispose();
   }
+
+  Widget _entranceCard(int index, Widget child) => FadeTransition(
+    opacity: _cardIn[index],
+    child: SlideTransition(position: _cardSlide[index], child: child),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -48,28 +86,62 @@ class _HomeScreenState extends State<HomeScreen> {
                 onLongPress: () => showPresenterDemoControls(context),
                 child: const BrandMark(size: 38),
               ),
-              const SizedBox(width: 12),
-              GestureDetector(
-                onTap: () => showCitySheet(context),
-                child: Text(
-                  state.cityLabel,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: kInk,
-                    height: 1.2,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: GestureDetector(
+                    onTap: () => showCitySheet(context),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(9, 7, 7, 7),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.80),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.9),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: kBrand.withValues(alpha: 0.06),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const PulsingDot(size: 7),
+                          const SizedBox(width: 7),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                state.cityLabel,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: kInk,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 20,
+                            color: kMuted,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
-              GestureDetector(
-                onTap: () => showCitySheet(context),
-                child: const Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 20,
-                  color: kMuted,
-                ),
-              ),
-              const Spacer(),
+              const SizedBox(width: 8),
               _IconBox(
                 icon: Icons.notifications_none_rounded,
                 onTap: () => state.open(AppScreen.orders),
@@ -87,9 +159,16 @@ class _HomeScreenState extends State<HomeScreen> {
             height: 44,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: kCard,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: kLine),
+              color: Colors.white.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+              boxShadow: [
+                BoxShadow(
+                  color: kBrand.withValues(alpha: 0.06),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
             ),
             child: Row(
               children: [
@@ -109,6 +188,33 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: kGreenSoft,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PulsingDot(size: 6),
+                      SizedBox(width: 5),
+                      Text(
+                        'Live',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: kGreenDeep,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -122,20 +228,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
-                      child: _ServiceCard(
-                        icon: Icons.local_fire_department_rounded,
-                        title: 'Food Vendors',
-                        sub: 'Local meals & grills',
-                        onTap: () => state.openVendor('half-mile'),
+                      child: _entranceCard(
+                        0,
+                        _ServiceCard(
+                          icon: Icons.local_fire_department_rounded,
+                          title: 'Food Vendors',
+                          sub: 'Local meals & grills',
+                          onTap: () => state.openVendor('half-mile'),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: _ServiceCard(
-                        icon: Icons.local_gas_station_rounded,
-                        title: 'Gas Assistance',
-                        sub: 'Refill swap & cylinders',
-                        onTap: () => state.open(AppScreen.gas),
+                      child: _entranceCard(
+                        1,
+                        _ServiceCard(
+                          icon: Icons.local_gas_station_rounded,
+                          title: 'Gas Assistance',
+                          sub: 'Refill swap & cylinders',
+                          onTap: () => state.open(AppScreen.gas),
+                        ),
                       ),
                     ),
                   ],
@@ -147,20 +259,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
-                      child: _ServiceCard(
-                        icon: Icons.shopping_cart_rounded,
-                        title: 'Market Shopping',
-                        sub: 'Custom market list & pickup',
-                        onTap: () => state.open(AppScreen.parcel),
+                      child: _entranceCard(
+                        2,
+                        _ServiceCard(
+                          icon: Icons.shopping_cart_rounded,
+                          title: 'Market Shopping',
+                          sub: 'Custom market list & pickup',
+                          onTap: () => state.open(AppScreen.parcel),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: _ServiceCard(
-                        icon: Icons.bolt_rounded,
-                        title: 'Send a Parcel',
-                        sub: 'Fast city courier',
-                        onTap: () => state.open(AppScreen.parcel),
+                      child: _entranceCard(
+                        3,
+                        _ServiceCard(
+                          icon: Icons.bolt_rounded,
+                          title: 'Send a Parcel',
+                          sub: 'Fast city courier',
+                          onTap: () => state.open(AppScreen.parcel),
+                        ),
                       ),
                     ),
                   ],
@@ -172,20 +290,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
-                      child: _ServiceCard(
-                        icon: Icons.storefront_rounded,
-                        title: 'Local Shops',
-                        sub: 'Supermarkets & provisions',
-                        onTap: () => state.openVendor('bota-market'),
+                      child: _entranceCard(
+                        4,
+                        _ServiceCard(
+                          icon: Icons.storefront_rounded,
+                          title: 'Local Shops',
+                          sub: 'Supermarkets & provisions',
+                          onTap: () => state.openVendor('bota-market'),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: _ServiceCard(
-                        icon: Icons.local_pharmacy_rounded,
-                        title: 'Pharmacy & Errands',
-                        sub: 'Medicine pickup & tasks',
-                        onTap: () => state.open(AppScreen.parcel),
+                      child: _entranceCard(
+                        5,
+                        _ServiceCard(
+                          icon: Icons.local_pharmacy_rounded,
+                          title: 'Pharmacy & Errands',
+                          sub: 'Medicine pickup & tasks',
+                          onTap: () => state.open(AppScreen.parcel),
+                        ),
                       ),
                     ),
                   ],
@@ -224,7 +348,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20 + kBottomNavHeight),
           child: shops.isEmpty
               ? const Text('No shop matches that search.', style: kSmall)
               : SizedBox(
@@ -271,7 +395,7 @@ class _IconBox extends StatelessWidget {
   );
 }
 
-class _ServiceCard extends StatelessWidget {
+class _ServiceCard extends StatefulWidget {
   const _ServiceCard({
     required this.icon,
     required this.title,
@@ -284,56 +408,105 @@ class _ServiceCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: kCard,
-    borderRadius: BorderRadius.circular(16),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: kLine),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: kGreenSoft,
-                borderRadius: BorderRadius.circular(10),
+  State<_ServiceCard> createState() => _ServiceCardState();
+}
+
+class _ServiceCardState extends State<_ServiceCard> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed != value) setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: _pressed ? 0.96 : 1.0,
+    duration: const Duration(milliseconds: 130),
+    curve: Curves.easeOutBack,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: kBrand.withValues(alpha: 0.06),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.90),
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: widget.onTap,
+          onHighlightChanged: _setPressed,
+          splashColor: kBrand.withValues(alpha: 0.08),
+          highlightColor: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: kBrand.withValues(alpha: 0.14),
+                width: 1,
               ),
-              child: Icon(icon, size: 17, color: kBrand),
             ),
-            const SizedBox(height: 8),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                title,
-                maxLines: 1,
-                softWrap: false,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: kInk,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFDCFCE7), Color(0xFFBBF7D0)],
+                    ),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.75),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: kBrand.withValues(alpha: 0.16),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Icon(widget.icon, size: 17, color: kGreen),
                 ),
-              ),
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    widget.title,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: kInk,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  widget.sub,
+                  maxLines: 2,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    color: kMuted,
+                    height: 1.3,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 3),
-            Text(
-              sub,
-              maxLines: 2,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: kMuted,
-                height: 1.3,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     ),

@@ -39,8 +39,7 @@ enum OrderStatus {
 
   bool get isDelivered => this == OrderStatus.delivered;
 
-  OrderStatus get next =>
-      isDelivered ? this : OrderStatus.values[index + 1];
+  OrderStatus get next => isDelivered ? this : OrderStatus.values[index + 1];
 }
 
 class Dish {
@@ -75,6 +74,23 @@ class Zone {
   final String name;
   final int fee;
 }
+
+/// A spot that "Use Present Location" can detect in Limbe.
+class PresentSpot {
+  const PresentSpot(this.label, this.zoneName);
+  final String label;
+  final String zoneName;
+}
+
+const defaultLastUsedLocationLabel = 'Half Mile — Near Market Junction';
+const defaultLastUsedZoneName = 'Half Mile';
+
+const presentSpots = <PresentSpot>[
+  PresentSpot('Mile 4 — Behind Presbyterian Church', 'Mile 4'),
+  PresentSpot('Down Beach — Near Lighthouse', 'Down Beach'),
+  PresentSpot('Bota — Near Hospital Junction', 'Bota / Middle Farms'),
+  PresentSpot('Mile 2 — Near Total Station', 'Mile 2'),
+];
 
 class City {
   const City(this.name, {this.active = false, this.zones = const []});

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -56,14 +58,51 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     text: widget.initialPhone ?? '+237 675 22 11 00',
   );
   Payment _payment = Payment.cash;
+  bool _detecting = false;
+  Timer? _detectTimer;
 
   static const _payments = [Payment.cash, Payment.mtn, Payment.orange];
 
   @override
   void dispose() {
+    _detectTimer?.cancel();
     _landmark.dispose();
     _phone.dispose();
     super.dispose();
+  }
+
+  String? _zoneIdForName(AppState state, String? name) {
+    if (name == null) return null;
+    for (final z in state.zones) {
+      if (z.name == name) return z.id;
+    }
+    return null;
+  }
+
+  void _useLastLocation(AppState state) {
+    final label = state.lastUsedLocationLabel;
+    if (label == null) return;
+    _detectTimer?.cancel();
+    setState(() {
+      _detecting = false;
+      _landmark.text = label;
+      _zoneId = _zoneIdForName(state, state.lastUsedZoneName) ?? _zoneId;
+    });
+  }
+
+  void _usePresentLocation(AppState state) {
+    if (_detecting) return;
+    setState(() => _detecting = true);
+    _detectTimer?.cancel();
+    _detectTimer = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      final spot = state.detectPresentLocation();
+      setState(() {
+        _detecting = false;
+        _landmark.text = spot.label;
+        _zoneId = _zoneIdForName(state, spot.zoneName) ?? _zoneId;
+      });
+    });
   }
 
   @override
@@ -140,10 +179,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                             z.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: kInk,
-                            ),
+                            style: const TextStyle(fontSize: 12.5, color: kInk),
                           ),
                         ),
                     ],
@@ -168,6 +204,18 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                   ),
                 ),
               ),
+              const SizedBox(height: 8),
+              _PresentLocationButton(
+                detecting: _detecting,
+                onTap: () => _usePresentLocation(state),
+              ),
+              if (state.lastUsedLocationLabel != null) ...[
+                const SizedBox(height: 8),
+                _LastLocationCard(
+                  label: state.lastUsedLocationLabel!,
+                  onTap: () => _useLastLocation(state),
+                ),
+              ],
               const SizedBox(height: 8),
               InputShell(
                 child: TextField(
@@ -249,6 +297,102 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       ),
     );
   }
+}
+
+class _PresentLocationButton extends StatelessWidget {
+  const _PresentLocationButton({required this.detecting, required this.onTap});
+
+  final bool detecting;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: kGreenSoft,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: detecting ? null : onTap,
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kBrand),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (detecting)
+              const SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(strokeWidth: 2, color: kBrand),
+              )
+            else
+              const Icon(Icons.my_location_rounded, size: 17, color: kBrand),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                detecting
+                    ? 'Getting present location...'
+                    : 'Use Present Location',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: kGreenDeep,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _LastLocationCard extends StatelessWidget {
+  const _LastLocationCard({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: kSurface,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kLine),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.history_rounded, size: 17, color: kBrand),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Use Last Location: $label',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: kInk,
+                  height: 1.3,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _PayPill extends StatelessWidget {

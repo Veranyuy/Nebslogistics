@@ -159,10 +159,7 @@ class _VendorScreenState extends State<VendorScreen> {
                 if (dishes.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 20),
-                    child: Text(
-                      'Nothing in this category yet.',
-                      style: kSmall,
-                    ),
+                    child: Text('Nothing in this category yet.', style: kSmall),
                   )
                 else
                   for (final dish in dishes)
@@ -212,6 +209,11 @@ class _VendorScreenState extends State<VendorScreen> {
                 ),
               ],
             ),
+          ),
+          SizedBox(
+            height: state.cartCount > 0
+                ? kBottomNavHeight + 96
+                : kBottomNavHeight + 12,
           ),
         ],
       ),

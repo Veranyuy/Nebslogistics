@@ -26,6 +26,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Location ---------------------------------------------------------
+  String? _lastUsedLocationLabel = defaultLastUsedLocationLabel;
+  String? get lastUsedLocationLabel => _lastUsedLocationLabel;
+  String? _lastUsedZoneName = defaultLastUsedZoneName;
+  String? get lastUsedZoneName => _lastUsedZoneName;
+
+  void rememberLocation(String label, String zoneName) {
+    _lastUsedLocationLabel = label;
+    _lastUsedZoneName = zoneName;
+    notifyListeners();
+  }
+
+  int _presentSpotSeq = 0;
+
+  /// Picks the next realistic Limbe spot, saves it as the last used location
+  /// and returns it.
+  PresentSpot detectPresentLocation() {
+    final spot = presentSpots[_presentSpotSeq++ % presentSpots.length];
+    rememberLocation(spot.label, spot.zoneName);
+    return spot;
+  }
+
   // ---- Orders -----------------------------------------------------------
   final List<OrderModel> _activeOrders = [];
   final List<OrderModel> _completedOrders = [];
@@ -156,6 +178,10 @@ class AppState extends ChangeNotifier {
     _trackedId = order.id;
     _draft = null;
     _screen = AppScreen.order;
+    if (landmark.isNotEmpty) {
+      _lastUsedLocationLabel = landmark;
+      _lastUsedZoneName = zone.name;
+    }
     notifyListeners();
   }
 
@@ -216,10 +242,24 @@ class AppState extends ChangeNotifier {
   /// Drops a fresh customer order into the console. Food, then gas, etc.
   OrderModel simulateIncoming() {
     const demos = <(OrderKind, String, String, String, String, int, int)>[
-      (OrderKind.food, 'Down Beach Grill, Down Beach', 'down-beach',
-          'down-beach-bar-fish', 'Grilled Bar Fish', 4500, 800),
-      (OrderKind.gas, 'Tradex Depot, Half Mile', 'mile-2',
-          'gas-total-6-swap', '6 kg TotalEnergies Gas Swap', 3200, 1000),
+      (
+        OrderKind.food,
+        'Down Beach Grill, Down Beach',
+        'down-beach',
+        'down-beach-bar-fish',
+        'Grilled Bar Fish',
+        4500,
+        800,
+      ),
+      (
+        OrderKind.gas,
+        'Tradex Depot, Half Mile',
+        'mile-2',
+        'gas-total-6-swap',
+        '6 kg TotalEnergies Gas Swap',
+        3200,
+        1000,
+      ),
     ];
     final (kind, pickup, zoneId, lineId, lineName, price, fee) =
         demos[_demoSeq++ % demos.length];
@@ -252,6 +292,9 @@ class AppState extends ChangeNotifier {
     _selectedCity = 'Limbe';
     _screen = AppScreen.home;
     _demoSeq = 0;
+    _presentSpotSeq = 0;
+    _lastUsedLocationLabel = defaultLastUsedLocationLabel;
+    _lastUsedZoneName = defaultLastUsedZoneName;
     _seed();
     notifyListeners();
   }
@@ -294,15 +337,78 @@ class AppState extends ChangeNotifier {
 
     // Nine trips finished earlier today, 14,500 XAF of fees in total.
     const done = <(String, OrderKind, String, String, int, Payment)>[
-      ('4819', OrderKind.food, 'Half Mile Kitchen & Grill, Half Mile', 'half-mile', 1800, Payment.cash),
-      ('4818', OrderKind.groceries, 'Limbe Main Market', 'bota', 1500, Payment.orange),
-      ('4817', OrderKind.food, 'Down Beach Grill, Down Beach', 'down-beach', 1600, Payment.mtn),
-      ('4816', OrderKind.gas, 'TotalEnergies Depot, Mile 2', 'mile-2', 1700, Payment.cash),
-      ('4815', OrderKind.parcel, 'Mile 1 Post Office', 'mile-1', 1400, Payment.orange),
-      ('4814', OrderKind.food, 'Mama Ngeme Chop House, Ngeme', 'ngeme', 1500, Payment.cash),
-      ('4813', OrderKind.groceries, 'Bota Fresh Market', 'bota', 1800, Payment.mtn),
-      ('4812', OrderKind.food, 'Half Mile Kitchen & Grill, Half Mile', 'half-mile', 1600, Payment.cash),
-      ('4811', OrderKind.gas, 'Tradex Depot, Half Mile', 'mile-4', 1600, Payment.orange),
+      (
+        '4819',
+        OrderKind.food,
+        'Half Mile Kitchen & Grill, Half Mile',
+        'half-mile',
+        1800,
+        Payment.cash,
+      ),
+      (
+        '4818',
+        OrderKind.groceries,
+        'Limbe Main Market',
+        'bota',
+        1500,
+        Payment.orange,
+      ),
+      (
+        '4817',
+        OrderKind.food,
+        'Down Beach Grill, Down Beach',
+        'down-beach',
+        1600,
+        Payment.mtn,
+      ),
+      (
+        '4816',
+        OrderKind.gas,
+        'TotalEnergies Depot, Mile 2',
+        'mile-2',
+        1700,
+        Payment.cash,
+      ),
+      (
+        '4815',
+        OrderKind.parcel,
+        'Mile 1 Post Office',
+        'mile-1',
+        1400,
+        Payment.orange,
+      ),
+      (
+        '4814',
+        OrderKind.food,
+        'Mama Ngeme Chop House, Ngeme',
+        'ngeme',
+        1500,
+        Payment.cash,
+      ),
+      (
+        '4813',
+        OrderKind.groceries,
+        'Bota Fresh Market',
+        'bota',
+        1800,
+        Payment.mtn,
+      ),
+      (
+        '4812',
+        OrderKind.food,
+        'Half Mile Kitchen & Grill, Half Mile',
+        'half-mile',
+        1600,
+        Payment.cash,
+      ),
+      (
+        '4811',
+        OrderKind.gas,
+        'Tradex Depot, Half Mile',
+        'mile-4',
+        1600,
+        Payment.orange,
+      ),
     ];
 
     for (var i = 0; i < done.length; i++) {

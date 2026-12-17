@@ -1,7 +1,133 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../theme.dart';
+
+/// Soft luminous mint/emerald glow behind the app, fading to crisp white.
+class AmbientBackground extends StatelessWidget {
+  const AmbientBackground({super.key});
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: [0.0, 0.32, 0.62, 1.0],
+              colors: [kAuraMint, kAuraWash, kAuraBase, kSurface],
+            ),
+          ),
+        ),
+        Positioned(
+          top: -90,
+          left: -70,
+          child: _Glow(size: 280, color: kBrand.withValues(alpha: 0.10)),
+        ),
+        Positioned(
+          top: -70,
+          right: -90,
+          child: _Glow(
+            size: 260,
+            color: const Color(0xFF86EFAC).withValues(alpha: 0.16),
+          ),
+        ),
+        Positioned(
+          left: -80,
+          right: -80,
+          bottom: -150,
+          height: 380,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                colors: [
+                  kAuraMint.withValues(alpha: 0.95),
+                  kAuraMint.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Glow extends StatelessWidget {
+  const _Glow({required this.size, required this.color});
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
+    ),
+  );
+}
+
+/// Small emerald dot that gently pulses to show live activity.
+class PulsingDot extends StatefulWidget {
+  const PulsingDot({super.key, this.size = 7, this.color = kBrand});
+  final double size;
+  final Color color;
+
+  @override
+  State<PulsingDot> createState() => _PulsingDotState();
+}
+
+class _PulsingDotState extends State<PulsingDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat(reverse: true);
+  late final Animation<double> _opacity = Tween(
+    begin: 0.55,
+    end: 1.0,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  late final Animation<double> _glow = Tween(
+    begin: 0.18,
+    end: 0.5,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _opacity,
+    child: AnimatedBuilder(
+      animation: _glow,
+      builder: (_, _) => Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(
+          color: widget.color,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: widget.color.withValues(alpha: _glow.value),
+              blurRadius: widget.size * 1.4,
+              spreadRadius: 1,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 class AppCard extends StatelessWidget {
   const AppCard({
@@ -318,13 +444,22 @@ class StateTag extends StatelessWidget {
         color: bg,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          color: fg,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (order.isLive) ...[
+            const PulsingDot(size: 6),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -386,6 +521,10 @@ class CartBar extends StatelessWidget {
   );
 }
 
+/// Height of the frosted bottom bar. Screens add this much bottom space so
+/// their last content can scroll above the bar.
+const kBottomNavHeight = 72.0;
+
 class BottomNav extends StatelessWidget {
   const BottomNav({super.key, required this.current, required this.onSelect});
   final AppScreen current;
@@ -399,43 +538,115 @@ class BottomNav extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => DecoratedBox(
     decoration: const BoxDecoration(
-      color: kSurface,
-      border: Border(top: BorderSide(color: kLine)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      boxShadow: [
+        BoxShadow(
+          color: Color(0x1A16A34A),
+          blurRadius: 24,
+          offset: Offset(0, -6),
+        ),
+        BoxShadow(
+          color: Color(0x0F1E293B),
+          blurRadius: 12,
+          offset: Offset(0, -2),
+        ),
+      ],
     ),
-    padding: const EdgeInsets.only(top: 2, bottom: 2),
-    child: Row(
-      children: _items.map((item) {
-        final active = current == item.$1;
-        return Expanded(
-          child: InkWell(
-            onTap: () => onSelect(item.$1),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    item.$3,
-                    size: 21,
-                    color: active ? kBrand : kMuted,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    item.$2,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                      color: active ? kGreenDeep : kMuted,
-                    ),
-                  ),
-                ],
+    child: ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.white.withValues(alpha: 0.64),
+                Colors.white.withValues(alpha: 0.44),
+              ],
+            ),
+            border: Border(
+              top: BorderSide(
+                color: Colors.white.withValues(alpha: 0.95),
+                width: 1,
               ),
             ),
           ),
-        );
-      }).toList(),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
+            child: Row(
+              children: _items.map((item) {
+                final active = current == item.$1;
+                return Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => onSelect(item.$1),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 240),
+                            curve: Curves.easeOutCubic,
+                            width: 46,
+                            height: 30,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? kBrand.withValues(alpha: 0.16)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(15),
+                              border: Border.all(
+                                color: active
+                                    ? kBrand.withValues(alpha: 0.30)
+                                    : Colors.transparent,
+                              ),
+                              boxShadow: active
+                                  ? [
+                                      BoxShadow(
+                                        color: kBrand.withValues(alpha: 0.16),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: AnimatedScale(
+                              scale: active ? 1.0 : 0.92,
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOutBack,
+                              child: Icon(
+                                item.$3,
+                                size: 20,
+                                color: active ? kBrand : kMuted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.$2,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: active
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: active ? kGreenDeep : kMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }

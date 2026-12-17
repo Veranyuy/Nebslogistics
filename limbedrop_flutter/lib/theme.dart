@@ -5,6 +5,9 @@ const kGreen = Color(0xFF15803D); // primary fills: buttons, pills, bars
 const kBrand = Color(0xFF16A34A); // bright green accent: icons, dots
 const kGreenDeep = Color(0xFF166534); // green text on light green
 const kGreenSoft = Color(0xFFE7F8EE);
+const kAuraMint = Color(0xFFE6F9EE);
+const kAuraWash = Color(0xFFF0FDF4);
+const kAuraBase = Color(0xFFF8FAFC);
 const kInk = Color(0xFF1E293B);
 const kMuted = Color(0xFF5B6B7C);
 const kBg = Color(0xFFF1F5F9);
@@ -23,9 +26,9 @@ const kTitle = TextStyle(
 const kHello = TextStyle(
   fontSize: 26,
   fontWeight: FontWeight.w800,
-  height: 1.2,
+  height: 1.15,
   color: kInk,
-  letterSpacing: -0.5,
+  letterSpacing: -0.8,
 );
 const kLabel = TextStyle(
   fontSize: 12.5,

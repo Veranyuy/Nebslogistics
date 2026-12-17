@@ -45,7 +45,10 @@ class OrdersScreen extends StatelessWidget {
               const SizedBox(height: 18),
               SizedBox(
                 width: 160,
-                child: PrimaryButton(label: 'Go to Home', onTap: state.backHome),
+                child: PrimaryButton(
+                  label: 'Go to Home',
+                  onTap: state.backHome,
+                ),
               ),
             ],
           ),
@@ -72,7 +75,12 @@ class OrdersScreen extends StatelessWidget {
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              4,
+              16,
+              20 + kBottomNavHeight,
+            ),
             children: [
               AppCard(
                 padding: EdgeInsets.zero,

@@ -121,17 +121,32 @@ class AppShell extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: kSurface,
-      body: Column(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          Expanded(child: _body(state.screen)),
+          const AmbientBackground(),
+          _body(state.screen),
           if (showCart)
-            CartBar(
-              count: state.cartCount,
-              total: state.cartTotal,
-              onTap: () => showCheckoutSheet(context, state.draft!),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: showNav ? kBottomNavHeight : 0,
+              child: CartBar(
+                count: state.cartCount,
+                total: state.cartTotal,
+                onTap: () => showCheckoutSheet(context, state.draft!),
+              ),
             ),
           if (showNav)
-            BottomNav(current: state.screen, onSelect: state.selectTab),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: BottomNav(
+                current: state.screen,
+                onSelect: state.selectTab,
+              ),
+            ),
         ],
       ),
     );
