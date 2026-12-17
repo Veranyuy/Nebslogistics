@@ -376,10 +376,7 @@ class _RiderScreenState extends State<RiderScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: kGreenSoft,
                   borderRadius: BorderRadius.circular(8),
@@ -447,24 +444,27 @@ class _RiderScreenState extends State<RiderScreen> {
           const SizedBox(height: 14),
           const Text('ASSIGN RIDER', style: kCaps),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: _RiderChoice(
-                  name: assistantName,
-                  active: order.rider == assistantName,
-                  onTap: () => app.assignRider(order.id, assistantName),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _RiderChoice(
+                    name: assistantName,
+                    active: order.rider == assistantName,
+                    onTap: () => app.assignRider(order.id, assistantName),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: _RiderChoice(
-                  name: subRiderName,
-                  active: order.rider == subRiderName,
-                  onTap: () => app.assignRider(order.id, subRiderName),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _RiderChoice(
+                    name: subRiderName,
+                    active: order.rider == subRiderName,
+                    onTap: () => app.assignRider(order.id, subRiderName),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           _DelayToggle(
@@ -477,9 +477,8 @@ class _RiderScreenState extends State<RiderScreen> {
               OrderStatus.confirmed => 'ACCEPT TASK',
               OrderStatus.assigned => 'MARK AT DEPOT / SOURCING',
               OrderStatus.sourcing => 'START DELIVERY (EN ROUTE)',
-              OrderStatus.enRoute => collect
-                  ? 'COMPLETE & COLLECT CASH'
-                  : 'COMPLETE DELIVERY',
+              OrderStatus.enRoute =>
+                collect ? 'COMPLETE & COLLECT CASH' : 'COMPLETE DELIVERY',
               OrderStatus.delivered => 'COMPLETED',
             },
             onTap: () => app.advance(order.id),
@@ -521,11 +520,7 @@ class _DeliveredBanner extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(
-              Icons.check_circle_rounded,
-              size: 16,
-              color: kGreenDeep,
-            ),
+            const Icon(Icons.check_circle_rounded, size: 16, color: kGreenDeep),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
@@ -578,9 +573,9 @@ class _RiderChoice extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
       child: Container(
-        height: 36,
+        constraints: const BoxConstraints(minHeight: 36),
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
@@ -590,8 +585,7 @@ class _RiderChoice extends StatelessWidget {
         ),
         child: Text(
           name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          maxLines: 2,
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 9.5,
@@ -621,9 +615,7 @@ class _DelayToggle extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: active ? const Color(0xFFF2C98A) : kLine,
-          ),
+          border: Border.all(color: active ? const Color(0xFFF2C98A) : kLine),
         ),
         child: Row(
           children: [

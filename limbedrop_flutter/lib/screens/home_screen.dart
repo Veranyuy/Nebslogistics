@@ -104,8 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       isDense: true,
                       border: InputBorder.none,
                       contentPadding: EdgeInsets.zero,
-                      hintText:
-                          'Order food, send a parcel, request market shopping...',
+                      hintText: 'Order food, send a parcel, request market shopping...',
                       hintStyle: TextStyle(fontSize: 11.5, color: kMuted),
                     ),
                   ),
@@ -118,70 +117,79 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
           child: Column(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: _ServiceCard(
-                      icon: Icons.local_fire_department_rounded,
-                      title: 'Food Vendors',
-                      sub: 'Local meals & grills',
-                      onTap: () => state.openVendor('half-mile'),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _ServiceCard(
+                        icon: Icons.local_fire_department_rounded,
+                        title: 'Food Vendors',
+                        sub: 'Local meals & grills',
+                        onTap: () => state.openVendor('half-mile'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _ServiceCard(
-                      icon: Icons.local_gas_station_rounded,
-                      title: 'Gas Assistance',
-                      sub: 'Refill swap & cylinders',
-                      onTap: () => state.open(AppScreen.gas),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ServiceCard(
+                        icon: Icons.local_gas_station_rounded,
+                        title: 'Gas Assistance',
+                        sub: 'Refill swap & cylinders',
+                        onTap: () => state.open(AppScreen.gas),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _ServiceCard(
-                      icon: Icons.shopping_cart_rounded,
-                      title: 'Market Shopping',
-                      sub: 'Custom market list & pickup',
-                      onTap: () => state.open(AppScreen.parcel),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _ServiceCard(
+                        icon: Icons.shopping_cart_rounded,
+                        title: 'Market Shopping',
+                        sub: 'Custom market list & pickup',
+                        onTap: () => state.open(AppScreen.parcel),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _ServiceCard(
-                      icon: Icons.bolt_rounded,
-                      title: 'Send a Parcel',
-                      sub: 'Fast city courier',
-                      onTap: () => state.open(AppScreen.parcel),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ServiceCard(
+                        icon: Icons.bolt_rounded,
+                        title: 'Send a Parcel',
+                        sub: 'Fast city courier',
+                        onTap: () => state.open(AppScreen.parcel),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _ServiceCard(
-                      icon: Icons.storefront_rounded,
-                      title: 'Local Shops',
-                      sub: 'Supermarkets & provisions',
-                      onTap: () => state.openVendor('bota-market'),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _ServiceCard(
+                        icon: Icons.storefront_rounded,
+                        title: 'Local Shops',
+                        sub: 'Supermarkets & provisions',
+                        onTap: () => state.openVendor('bota-market'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _ServiceCard(
-                      icon: Icons.local_pharmacy_rounded,
-                      title: 'Pharmacy & Errands',
-                      sub: 'Medicine pickup & tasks',
-                      onTap: () => state.open(AppScreen.parcel),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ServiceCard(
+                        icon: Icons.local_pharmacy_rounded,
+                        title: 'Pharmacy & Errands',
+                        sub: 'Medicine pickup & tasks',
+                        onTap: () => state.open(AppScreen.parcel),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
@@ -301,14 +309,18 @@ class _ServiceCard extends StatelessWidget {
               child: Icon(icon, size: 17, color: kBrand),
             ),
             const SizedBox(height: 8),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: kInk,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                title,
+                maxLines: 1,
+                softWrap: false,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: kInk,
+                ),
               ),
             ),
             const SizedBox(height: 3),

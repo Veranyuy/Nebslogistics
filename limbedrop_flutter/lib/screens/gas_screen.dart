@@ -90,7 +90,10 @@ class _GasScreenState extends State<GasScreen> {
               const CapsLabel('DELIVERY ZONE & LANDMARK'),
               const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: kCard,
                   borderRadius: BorderRadius.circular(14),
@@ -121,19 +124,15 @@ class _GasScreenState extends State<GasScreen> {
           child: PrimaryButton(
             label: 'Confirm Gas Request • ${xaf(price)}',
             onTap: () {
-              state.addLines(
-                OrderKind.gas,
-                '${brand.name} Depot, Half Mile',
-                [
-                  CartLine(
-                    id: 'gas-${brand.id}-${size.id}-${_isNew ? 'new' : 'swap'}',
-                    name:
-                        '${size.label} ${brand.name} ${_isNew ? 'New Cylinder + Gas' : 'Gas Swap'}',
-                    price: price,
-                    qty: 1,
-                  ),
-                ],
-              );
+              state.addLines(OrderKind.gas, '${brand.name} Depot, Half Mile', [
+                CartLine(
+                  id: 'gas-${brand.id}-${size.id}-${_isNew ? 'new' : 'swap'}',
+                  name:
+                      '${size.label} ${brand.name} ${_isNew ? 'New Cylinder + Gas' : 'Gas Swap'}',
+                  price: price,
+                  qty: 1,
+                ),
+              ]);
               showCheckoutSheet(context, state.draft!);
             },
           ),
@@ -144,11 +143,7 @@ class _GasScreenState extends State<GasScreen> {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
+  const _Pill({required this.label, required this.active, required this.onTap});
   final String label;
   final bool active;
   final VoidCallback onTap;
@@ -215,14 +210,18 @@ class _SizeCard extends StatelessWidget {
               const SizedBox(width: 6),
             ],
             Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                  color: active ? kInk : kMuted,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                    color: active ? kInk : kMuted,
+                  ),
                 ),
               ),
             ),
@@ -262,7 +261,9 @@ class _ChoiceRow extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              active ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+              active
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked,
               size: 18,
               color: active ? kGreen : kMuted,
             ),
