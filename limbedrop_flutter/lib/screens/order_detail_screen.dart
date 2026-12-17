@@ -67,19 +67,31 @@ class OrderDetailScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Order #${order.id} • ${app.cityLabel}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: kInk,
-                        height: 1.3,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Order #${order.id} • ${app.cityLabel}',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: kInk,
+                          height: 1.3,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      '${order.kind.label} • placed ${clock(order.placedAt)}',
-                      style: kSmall,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${order.kind.label} • placed ${clock(order.placedAt)}',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: kSmall,
+                      ),
                     ),
                   ],
                 ),

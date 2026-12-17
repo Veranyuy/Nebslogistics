@@ -94,6 +94,21 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _errandTab = 0;
+  int get errandTab => _errandTab;
+
+  void setErrandTab(int index) {
+    if (index == _errandTab) return;
+    _errandTab = index;
+    notifyListeners();
+  }
+
+  /// Opens the errand screen on the given tab: 0 Market, 1 Pharmacy, 2 Parcel.
+  void openParcel(int tab) {
+    _errandTab = tab;
+    open(AppScreen.parcel);
+  }
+
   void openVendor(String id) {
     _vendorId = id;
     _screen = AppScreen.vendor;
@@ -286,6 +301,7 @@ class AppState extends ChangeNotifier {
     _activeOrders.clear();
     _completedOrders.clear();
     _draft = null;
+    _errandTab = 0;
     _trackedId = null;
     _lastDeliveredId = null;
     _riderTab = 0;
@@ -336,83 +352,191 @@ class AppState extends ChangeNotifier {
     );
 
     // Nine trips finished earlier today, 14,500 XAF of fees in total.
-    const done = <(String, OrderKind, String, String, int, Payment)>[
-      (
-        '4819',
-        OrderKind.food,
-        'Half Mile Kitchen & Grill, Half Mile',
-        'half-mile',
-        1800,
-        Payment.cash,
-      ),
-      (
-        '4818',
-        OrderKind.groceries,
-        'Limbe Main Market',
-        'bota',
-        1500,
-        Payment.orange,
-      ),
-      (
-        '4817',
-        OrderKind.food,
-        'Down Beach Grill, Down Beach',
-        'down-beach',
-        1600,
-        Payment.mtn,
-      ),
-      (
-        '4816',
-        OrderKind.gas,
-        'TotalEnergies Depot, Mile 2',
-        'mile-2',
-        1700,
-        Payment.cash,
-      ),
-      (
-        '4815',
-        OrderKind.parcel,
-        'Mile 1 Post Office',
-        'mile-1',
-        1400,
-        Payment.orange,
-      ),
-      (
-        '4814',
-        OrderKind.food,
-        'Mama Ngeme Chop House, Ngeme',
-        'ngeme',
-        1500,
-        Payment.cash,
-      ),
-      (
-        '4813',
-        OrderKind.groceries,
-        'Bota Fresh Market',
-        'bota',
-        1800,
-        Payment.mtn,
-      ),
-      (
-        '4812',
-        OrderKind.food,
-        'Half Mile Kitchen & Grill, Half Mile',
-        'half-mile',
-        1600,
-        Payment.cash,
-      ),
-      (
-        '4811',
-        OrderKind.gas,
-        'Tradex Depot, Half Mile',
-        'mile-4',
-        1600,
-        Payment.orange,
-      ),
-    ];
+    // Each order keeps the lines it was placed with, so the order detail and
+    // "Reorder" show real items and a real vendor amount.
+    const done =
+        <(String, OrderKind, String, String, int, Payment, List<CartLine>)>[
+          (
+            '4819',
+            OrderKind.food,
+            'Half Mile Kitchen & Grill, Half Mile',
+            'half-mile',
+            1800,
+            Payment.cash,
+            [
+              CartLine(
+                id: 'roasted-fish',
+                name: 'Roasted Fish & Plantains',
+                price: 4000,
+                qty: 1,
+              ),
+              CartLine(
+                id: 'malta',
+                name: 'Malta Guinness',
+                price: 1000,
+                qty: 1,
+              ),
+            ],
+          ),
+          (
+            '4818',
+            OrderKind.groceries,
+            'Limbe Main Market',
+            'bota',
+            1500,
+            Payment.orange,
+            [
+              CartLine(
+                id: 'tomatoes',
+                name: 'Fresh Tomatoes (basket)',
+                price: 1500,
+                qty: 1,
+              ),
+              CartLine(
+                id: 'onions',
+                name: 'Onions (basket)',
+                price: 1300,
+                qty: 1,
+              ),
+            ],
+          ),
+          (
+            '4817',
+            OrderKind.food,
+            'Down Beach Grill, Down Beach',
+            'down-beach',
+            1600,
+            Payment.mtn,
+            [
+              CartLine(
+                id: 'grill-chicken',
+                name: 'Grilled Chicken & Plantain',
+                price: 3500,
+                qty: 1,
+              ),
+              CartLine(id: 'bissap', name: 'Bissap Juice', price: 800, qty: 2),
+            ],
+          ),
+          (
+            '4816',
+            OrderKind.gas,
+            'TotalEnergies Depot, Mile 2',
+            'mile-2',
+            1700,
+            Payment.cash,
+            [
+              CartLine(
+                id: 'gas-total-6-swap',
+                name: '6 kg TotalEnergies Gas Swap',
+                price: 3200,
+                qty: 1,
+              ),
+            ],
+          ),
+          (
+            '4815',
+            OrderKind.parcel,
+            'Mile 1 Post Office',
+            'mile-1',
+            1400,
+            Payment.orange,
+            [
+              CartLine(
+                id: 'postage-envelope',
+                name: 'Postage & document envelope',
+                price: 1500,
+                qty: 1,
+              ),
+            ],
+          ),
+          (
+            '4814',
+            OrderKind.food,
+            'Mama Ngeme Chop House, Ngeme',
+            'ngeme',
+            1500,
+            Payment.cash,
+            [
+              CartLine(
+                id: 'kati-kati',
+                name: 'Kati Kati with Beef',
+                price: 3000,
+                qty: 1,
+              ),
+              CartLine(
+                id: 'koki',
+                name: 'Koki Beans & Plantain',
+                price: 2000,
+                qty: 1,
+              ),
+            ],
+          ),
+          (
+            '4813',
+            OrderKind.groceries,
+            'Bota Fresh Market',
+            'bota',
+            1800,
+            Payment.mtn,
+            [
+              CartLine(id: 'rice', name: 'Rice 5 kg', price: 6000, qty: 1),
+              CartLine(id: 'oil', name: 'Cooking Oil 1 L', price: 1800, qty: 1),
+              CartLine(
+                id: 'detergent',
+                name: 'Detergent 1 kg',
+                price: 1200,
+                qty: 1,
+              ),
+            ],
+          ),
+          (
+            '4812',
+            OrderKind.food,
+            'Half Mile Kitchen & Grill, Half Mile',
+            'half-mile',
+            1600,
+            Payment.cash,
+            [
+              CartLine(
+                id: 'ndole',
+                name: 'Ndolé with Miondo & Beef',
+                price: 3500,
+                qty: 1,
+              ),
+              CartLine(
+                id: 'eru',
+                name: 'Eru & Water Fufu',
+                price: 3000,
+                qty: 1,
+              ),
+              CartLine(
+                id: 'water',
+                name: 'Bottled Water 50cl',
+                price: 500,
+                qty: 2,
+              ),
+            ],
+          ),
+          (
+            '4811',
+            OrderKind.gas,
+            'Tradex Depot, Half Mile',
+            'mile-4',
+            1600,
+            Payment.orange,
+            [
+              CartLine(
+                id: 'gas-tradex-12.5-swap',
+                name: '12.5 kg Tradex Gas Swap',
+                price: 6500,
+                qty: 1,
+              ),
+            ],
+          ),
+        ];
 
     for (var i = 0; i < done.length; i++) {
-      final (id, kind, pickup, zoneId, fee, pay) = done[i];
+      final (id, kind, pickup, zoneId, fee, pay, lines) = done[i];
       _completedOrders.add(
         OrderModel(
           id: 'NEBS-$id',
@@ -420,8 +544,8 @@ class AppState extends ChangeNotifier {
           kind: kind,
           pickup: pickup,
           zoneId: zoneId,
-          lines: const [],
-          vendorAmountXaf: 0,
+          lines: lines,
+          vendorAmountXaf: linesTotal(lines),
           deliveryFeeXaf: fee,
           payment: pay,
           placedAt: now - (60 + i * 25) * 60000,

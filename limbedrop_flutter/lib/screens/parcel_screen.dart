@@ -36,7 +36,6 @@ class _ParcelScreenState extends State<ParcelScreen> {
   );
   final _receiverPhone = TextEditingController(text: '+237 677 44 88 21');
 
-  String _mode = errandTypes.first;
   String _market = _markets.first;
   String _zoneId = 'bota';
   bool _prescription = false;
@@ -62,19 +61,16 @@ class _ParcelScreenState extends State<ParcelScreen> {
   int get _budgetXaf =>
       int.tryParse(_budget.text.replaceAll(RegExp('[^0-9]'), '')) ?? 0;
 
-  bool get _isMarket => _mode == errandTypes[0];
-  bool get _isPharmacy => _mode == errandTypes[1];
-
-  void _setMode(String mode) => setState(() => _mode = mode);
-
-  void _submit(BuildContext context) {
+  void _submit(BuildContext context, int tab) {
+    final isMarket = tab == 0;
+    final isPharmacy = tab == 1;
     final String pickup;
     final String note;
-    if (_isMarket) {
+    if (isMarket) {
       pickup = _market;
       note =
           'Market Shopping · ${_list.text.trim()} · Budget cap ${xaf(_budgetXaf)}';
-    } else if (_isPharmacy) {
+    } else if (isPharmacy) {
       pickup = _pharmacy.text.trim();
       note =
           'Pharmacy · ${_meds.text.trim()}${_prescription ? ' · Prescription photo attached' : ''}';
@@ -90,7 +86,7 @@ class _ParcelScreenState extends State<ParcelScreen> {
         pickup: pickup,
         note: note,
         lines: const [],
-        budgetXaf: _isMarket ? _budgetXaf : 0,
+        budgetXaf: isMarket ? _budgetXaf : 0,
       ),
       zoneId: _zoneId,
       landmark: _dropLandmark.text.trim(),
@@ -101,6 +97,9 @@ class _ParcelScreenState extends State<ParcelScreen> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    final tab = state.errandTab;
+    final isMarket = tab == 0;
+    final isPharmacy = tab == 1;
     final zone = zoneById(_zoneId, state.selectedCity);
 
     return Column(
@@ -123,25 +122,25 @@ class _ParcelScreenState extends State<ParcelScreen> {
                 ),
                 child: Row(
                   children: [
-                    for (final t in errandTypes)
+                    for (var i = 0; i < errandTypes.length; i++)
                       Expanded(
                         child: GestureDetector(
-                          onTap: () => _setMode(t),
+                          onTap: () => state.setErrandTab(i),
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 9),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: t == _mode ? kGreen : Colors.transparent,
+                              color: i == tab ? kGreen : Colors.transparent,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
-                              t,
+                              errandTypes[i],
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
-                                color: t == _mode ? Colors.white : kMuted,
+                                color: i == tab ? Colors.white : kMuted,
                               ),
                             ),
                           ),
@@ -151,13 +150,11 @@ class _ParcelScreenState extends State<ParcelScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (_isMarket) ..._marketFields(),
-              if (_isPharmacy) ..._pharmacyFields(),
-              if (!_isMarket && !_isPharmacy) ..._parcelFields(),
+              if (isMarket) ..._marketFields(),
+              if (isPharmacy) ..._pharmacyFields(),
+              if (!isMarket && !isPharmacy) ..._parcelFields(),
               const SizedBox(height: 16),
-              CapsLabel(
-                _mode == errandTypes[2] ? 'DROP-OFF ZONE' : 'DELIVERY ZONE',
-              ),
+              CapsLabel(tab == 2 ? 'DROP-OFF ZONE' : 'DELIVERY ZONE'),
               const SizedBox(height: 7),
               ZoneDropdown(
                 value: _zoneId,
@@ -178,9 +175,9 @@ class _ParcelScreenState extends State<ParcelScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _isMarket
+                            isMarket
                                 ? 'Errand Service Fee'
-                                : _isPharmacy
+                                : isPharmacy
                                 ? 'Pharmacy Errand Fee'
                                 : 'Courier Fee',
                             maxLines: 1,
@@ -215,7 +212,7 @@ class _ParcelScreenState extends State<ParcelScreen> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
           child: PrimaryButton(
             label: 'Request City Assistant • ${xaf(zone.fee)} Fee',
-            onTap: () => _submit(context),
+            onTap: () => _submit(context, tab),
           ),
         ),
       ],
@@ -300,7 +297,10 @@ class _ParcelScreenState extends State<ParcelScreen> {
       ),
     ),
     const SizedBox(height: 8),
-    const Text('Pay the exact receipt. The rider keeps the cap.', style: kSmall),
+    const Text(
+      'Pay the exact receipt. The rider keeps the cap.',
+      style: kSmall,
+    ),
   ];
 
   List<Widget> _pharmacyFields() => [
@@ -418,10 +418,7 @@ class _ParcelScreenState extends State<ParcelScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          const _IconLabel(
-            icon: Icons.phone_outlined,
-            text: 'SENDER PHONE',
-          ),
+          const _IconLabel(icon: Icons.phone_outlined, text: 'SENDER PHONE'),
           const SizedBox(height: 6),
           Padding(
             padding: const EdgeInsets.only(left: 26),

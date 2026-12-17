@@ -58,12 +58,18 @@ class _RiderScreenState extends State<RiderScreen> {
                           letterSpacing: 0.3,
                         ),
                       ),
-                      Text(
-                        assistantName,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: kInk,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          assistantName,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: kInk,
+                          ),
                         ),
                       ),
                     ],
@@ -664,15 +670,19 @@ class _AmountCell extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 8,
-            fontWeight: FontWeight.w800,
-            color: kMuted,
-            letterSpacing: 0.4,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: const TextStyle(
+              fontSize: 8,
+              fontWeight: FontWeight.w800,
+              color: kMuted,
+              letterSpacing: 0.4,
+            ),
           ),
         ),
         const SizedBox(height: 2),
