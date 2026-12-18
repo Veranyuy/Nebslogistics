@@ -89,6 +89,7 @@ class OrdersScreen extends StatelessWidget {
                     for (var i = 0; i < orders.length; i++) ...[
                       _OrderRow(
                         order: orders[i],
+                        zoneName: state.zoneName(orders[i]),
                         onOpen: () => state.openOrder(orders[i].id),
                         onCancel: () => state.cancelOrder(orders[i].id),
                         onReorder: () {
@@ -118,11 +119,13 @@ class OrdersScreen extends StatelessWidget {
 class _OrderRow extends StatelessWidget {
   const _OrderRow({
     required this.order,
+    required this.zoneName,
     required this.onOpen,
     required this.onCancel,
     required this.onReorder,
   });
   final OrderModel order;
+  final String zoneName;
   final VoidCallback onOpen;
   final VoidCallback onCancel;
   final VoidCallback onReorder;
@@ -146,7 +149,7 @@ class _OrderRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${order.kind.label} · #${order.id}',
+                        '${order.kindLabel} · #${order.id}',
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -155,7 +158,7 @@ class _OrderRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${whenLabel(order.placedAt)} · ${zoneById(order.zoneId, order.city).name}',
+                        '${whenLabel(order.placedAt)} · $zoneName',
                         style: const TextStyle(fontSize: 10.5, color: kMuted),
                       ),
                     ],

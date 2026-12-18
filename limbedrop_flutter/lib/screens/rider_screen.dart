@@ -21,9 +21,22 @@ class _RiderScreenState extends State<RiderScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    if (app.liveMode) {
+      if (!app.authChecked) {
+        return const Center(
+          child: CircularProgressIndicator(strokeWidth: 2.4, color: kBrand),
+        );
+      }
+      if (app.signedInRider == null) {
+        return _SignInGate(state: app);
+      }
+    }
     final done = app.completedOrders;
     final active = app.activeOrders;
     final earned = app.earningsToday;
+    final rider = app.signedInRider;
+    final riderName = rider?.name ?? assistantName;
+    final online = app.liveMode ? (rider?.isOnline ?? false) : _online;
 
     return Column(
       children: [
@@ -46,10 +59,10 @@ class _RiderScreenState extends State<RiderScreen> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onLongPress: () => showPresenterDemoControls(context),
-                  child: const Column(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      const Text(
                         'NEBS T Assistant',
                         style: TextStyle(
                           fontSize: 10,
@@ -62,10 +75,10 @@ class _RiderScreenState extends State<RiderScreen> {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          assistantName,
+                          riderName,
                           maxLines: 1,
                           softWrap: false,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                             color: kInk,
@@ -77,11 +90,17 @@ class _RiderScreenState extends State<RiderScreen> {
                 ),
               ),
               Material(
-                color: _online ? kGreenSoft : kCard,
+                color: online ? kGreenSoft : kCard,
                 borderRadius: BorderRadius.circular(20),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(20),
-                  onTap: () => setState(() => _online = !_online),
+                  onTap: () {
+                    if (app.liveMode) {
+                      app.setRiderOnline(!online);
+                    } else {
+                      setState(() => _online = !_online);
+                    }
+                  },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -94,18 +113,20 @@ class _RiderScreenState extends State<RiderScreen> {
                           width: 6,
                           height: 6,
                           decoration: BoxDecoration(
-                            color: _online ? kBrand : kMuted,
+                            color: online ? kBrand : kMuted,
                             shape: BoxShape.circle,
                           ),
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          _online ? 'ONLINE • LIMBE' : 'OFFLINE',
+                          online
+                              ? 'ONLINE • ${app.selectedCity.toUpperCase()}'
+                              : 'OFFLINE',
                           style: TextStyle(
                             fontSize: 9,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.4,
-                            color: _online ? kGreenDeep : kMuted,
+                            color: online ? kGreenDeep : kMuted,
                           ),
                         ),
                       ],
@@ -121,8 +142,8 @@ class _RiderScreenState extends State<RiderScreen> {
             padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
             children: switch (_tab) {
               1 => _earningsTab(done, earned),
-              2 => _fleetTab(),
-              _ => _tasksTab(context, active, done, earned),
+              2 => _fleetTab(context, online),
+              _ => _tasksTab(context, active, done, earned, online),
             },
           ),
         ),
@@ -164,6 +185,7 @@ class _RiderScreenState extends State<RiderScreen> {
     List<OrderModel> active,
     List<OrderModel> done,
     int earned,
+    bool online,
   ) {
     final app = AppScope.of(context);
     final delivered = app.lastDelivered;
@@ -177,7 +199,7 @@ class _RiderScreenState extends State<RiderScreen> {
       ],
       _todayCard(done, earned),
       const SizedBox(height: 14),
-      if (!_online)
+      if (!online)
         const _Note(text: 'You are offline. Dispatch will not send new tasks.')
       else if (active.isEmpty)
         const _Note(
@@ -188,26 +210,128 @@ class _RiderScreenState extends State<RiderScreen> {
           _offerCard(context, order),
           const SizedBox(height: 12),
         ],
-      const _Note(
-        text:
-            'This is a demo. Tap the button to move the task to the next step.',
+      _Note(
+        text: app.liveMode
+            ? 'Status buttons update the live order. The customer tracking screen follows in real time.'
+            : 'This is a demo. Tap the button to move the task to the next step.',
       ),
     ];
   }
 
-  List<Widget> _earningsTab(List<OrderModel> done, int earned) => [
-    _todayCard(done, earned),
-    const SizedBox(height: 14),
-    if (done.isEmpty)
-      const _Note(
-        text: 'No completed trips yet. Deliver an order to see your earnings.',
-      )
-    else
+  List<Widget> _earningsTab(List<OrderModel> done, int earned) {
+    final app = AppScope.of(context);
+    return [
+      _todayCard(done, earned),
+      const SizedBox(height: 14),
+      if (done.isEmpty)
+        const _Note(
+          text:
+              'No completed trips yet. Deliver an order to see your earnings.',
+        )
+      else
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (var i = 0; i < done.length; i++) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${done[i].kindLabel} · ${done[i].id}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: kInk,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${whenLabel(done[i].deliveredAt ?? done[i].placedAt)} · ${app.zoneName(done[i])}',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: kMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '+ ${xaf(done[i].totalFeeXaf)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: kGreenDeep,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (i < done.length - 1) Container(height: 1, color: kLine),
+              ],
+            ],
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _fleetTab(BuildContext context, bool online) {
+    final app = AppScope.of(context);
+    final rider = app.signedInRider;
+    final riders = app.riders;
+    final lead =
+        riders.where((r) => r.isLead).firstOrNull ??
+        (riders.isNotEmpty ? riders.first : fallbackRiders.first);
+    return [
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              rider?.name ?? assistantName,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: kInk,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              '${rider?.plate ?? lead.plate} · NEBS T Assistant · ${app.selectedCity}',
+              style: kSmall,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(Icons.phone_outlined, size: 15, color: kBrand),
+                const SizedBox(width: 7),
+                Text(
+                  rider?.phone.isNotEmpty == true
+                      ? rider!.phone
+                      : lead.phone.isNotEmpty
+                      ? lead.phone
+                      : '+237 675 22 11 00',
+                  style: const TextStyle(fontSize: 12, color: kInk),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
       AppCard(
         padding: EdgeInsets.zero,
         child: Column(
           children: [
-            for (var i = 0; i < done.length; i++) ...[
+            for (var i = 0; i < riders.length; i++) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -220,16 +344,18 @@ class _RiderScreenState extends State<RiderScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${done[i].kind.label} · ${done[i].id}',
+                            riders[i].name,
                             style: const TextStyle(
                               fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                               color: kInk,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${whenLabel(done[i].placedAt)} · ${zoneById(done[i].zoneId, done[i].city).name}',
+                            riders[i].plate.isEmpty
+                                ? 'NEBS T Rider'
+                                : '${riders[i].plate} · ${riders[i].phone}',
                             style: const TextStyle(
                               fontSize: 10.5,
                               color: kMuted,
@@ -238,84 +364,78 @@ class _RiderScreenState extends State<RiderScreen> {
                         ],
                       ),
                     ),
-                    Text(
-                      '+ ${xaf(done[i].deliveryFeeXaf)}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: kGreenDeep,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: riders[i].isOnline ? kGreenSoft : kCard,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        riders[i].isOnline ? 'ONLINE' : 'OFFLINE',
+                        style: TextStyle(
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.4,
+                          color: riders[i].isOnline ? kGreenDeep : kMuted,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              if (i < done.length - 1) Container(height: 1, color: kLine),
+              if (i < riders.length - 1) Container(height: 1, color: kLine),
             ],
           ],
         ),
       ),
-  ];
-
-  List<Widget> _fleetTab() => [
-    const AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            assistantName,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: kInk,
-            ),
-          ),
-          SizedBox(height: 3),
-          Text('NEBS T Assistant · Limbe', style: kSmall),
-          SizedBox(height: 10),
-          Row(
-            children: [
-              Icon(Icons.phone_outlined, size: 15, color: kBrand),
-              SizedBox(width: 7),
-              Text(
-                '+237 675 22 11 00',
-                style: TextStyle(fontSize: 12, color: kInk),
-              ),
-            ],
-          ),
-        ],
-      ),
-    ),
-    const SizedBox(height: 14),
-    AppCard(
-      child: Row(
-        children: [
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Cities & Fleet',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: kInk,
+      const SizedBox(height: 14),
+      AppCard(
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Cities & Fleet',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: kInk,
+                    ),
                   ),
-                ),
-                SizedBox(height: 2),
-                Text('Limbe is live. More cities open next.', style: kSmall),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    '${app.selectedCity} is live. More cities open next.',
+                    style: kSmall,
+                  ),
+                ],
+              ),
             ),
-          ),
-          Switch(
-            value: _online,
-            activeThumbColor: Colors.white,
-            activeTrackColor: kGreen,
-            onChanged: (v) => setState(() => _online = v),
-          ),
-        ],
+            Switch(
+              value: online,
+              activeThumbColor: Colors.white,
+              activeTrackColor: kGreen,
+              onChanged: (v) {
+                if (app.liveMode) {
+                  app.setRiderOnline(v);
+                } else {
+                  setState(() => _online = v);
+                }
+              },
+            ),
+          ],
+        ),
       ),
-    ),
-  ];
+      if (app.liveMode) ...[
+        const SizedBox(height: 14),
+        OutlineButton(label: 'Sign Out', height: 46, onTap: app.signOutRider),
+      ],
+    ];
+  }
 
   Widget _todayCard(List<OrderModel> done, int earned) => Container(
     padding: const EdgeInsets.all(18),
@@ -373,6 +493,7 @@ class _RiderScreenState extends State<RiderScreen> {
   Widget _offerCard(BuildContext context, OrderModel order) {
     final app = AppScope.of(context);
     final collect = order.payment == Payment.cash;
+    final riders = app.riders.isEmpty ? fallbackRiders : app.riders;
 
     return AppCard(
       padding: const EdgeInsets.all(16),
@@ -402,7 +523,9 @@ class _RiderScreenState extends State<RiderScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  order.kind.label,
+                  '${order.kindLabel} · #${order.id}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
@@ -424,7 +547,7 @@ class _RiderScreenState extends State<RiderScreen> {
           _LabelRow(
             icon: Icons.arrow_forward_rounded,
             label: 'DROP-OFF',
-            value: zoneById(order.zoneId).name,
+            value: app.zoneName(order),
           ),
           const SizedBox(height: 14),
           Row(
@@ -441,7 +564,7 @@ class _RiderScreenState extends State<RiderScreen> {
               Expanded(
                 child: _AmountCell(
                   label: 'SERVICE FEE',
-                  value: xaf(order.deliveryFeeXaf),
+                  value: xaf(order.totalFeeXaf),
                   highlight: true,
                 ),
               ),
@@ -454,21 +577,16 @@ class _RiderScreenState extends State<RiderScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: _RiderChoice(
-                    name: assistantName,
-                    active: order.rider == assistantName,
-                    onTap: () => app.assignRider(order.id, assistantName),
+                for (var i = 0; i < riders.length && i < 2; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: _RiderChoice(
+                      name: _riderLabel(riders[i]),
+                      active: order.rider == riders[i].name,
+                      onTap: () => app.assignRider(order.id, riders[i].name),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: _RiderChoice(
-                    name: subRiderName,
-                    active: order.rider == subRiderName,
-                    onTap: () => app.assignRider(order.id, subRiderName),
-                  ),
-                ),
+                ],
               ],
             ),
           ),
@@ -487,23 +605,143 @@ class _RiderScreenState extends State<RiderScreen> {
                 collect ? 'COMPLETE & COLLECT CASH' : 'COMPLETE DELIVERY',
               OrderStatus.delivered => 'COMPLETED',
             },
-            onTap: () => app.advance(order.id),
+            onTap: order.isLive ? () => app.advance(order.id) : null,
           ),
           const SizedBox(height: 8),
           OutlineButton(
             label: 'Call Customer',
             icon: Icons.phone_outlined,
             onTap: () async {
+              final phone = (order.phone ?? '').replaceAll(
+                RegExp('[^0-9+]'),
+                '',
+              );
+              final target = phone.length > 6 ? phone : '+237675221100';
               try {
-                await launchUrl(Uri.parse('tel:+237675221100'));
+                await launchUrl(Uri.parse('tel:$target'));
               } catch (_) {
-                // The prototype keeps working when the device cannot open the link.
+                // The app keeps working when the device cannot open the link.
               }
             },
           ),
         ],
       ),
     );
+  }
+
+  String _riderLabel(Rider rider) => rider.isLead || rider.plate.isEmpty
+      ? rider.name
+      : '${rider.name} — ${rider.plate}';
+}
+
+/// Rider sign-in gate for the live Assistant Console.
+class _SignInGate extends StatefulWidget {
+  const _SignInGate({required this.state});
+  final AppState state;
+
+  @override
+  State<_SignInGate> createState() => _SignInGateState();
+}
+
+class _SignInGateState extends State<_SignInGate> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.state;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleBack(onTap: app.backHome),
+              const Spacer(),
+              const BrandMark(size: 34),
+            ],
+          ),
+          const SizedBox(height: 28),
+          const Text('Assistant Sign In', style: kTitle),
+          const SizedBox(height: 4),
+          const Text(
+            'Sign in with your NEBS T rider account to open the live console.',
+            style: kSmall,
+          ),
+          const SizedBox(height: 20),
+          const CapsLabel('EMAIL'),
+          const SizedBox(height: 7),
+          InputShell(
+            child: TextField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              style: const TextStyle(fontSize: 12.5, color: kInk),
+              decoration: const InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+                hintText: 'rider@example.com',
+                hintStyle: kSmall,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          const CapsLabel('PASSWORD'),
+          const SizedBox(height: 7),
+          InputShell(
+            child: TextField(
+              controller: _password,
+              obscureText: true,
+              style: const TextStyle(fontSize: 12.5, color: kInk),
+              onSubmitted: (_) => _submit(app),
+              decoration: const InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+                hintText: 'Your password',
+                hintStyle: kSmall,
+              ),
+            ),
+          ),
+          if (app.authError != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              app.authError!,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: kRed,
+              ),
+            ),
+          ],
+          const SizedBox(height: 18),
+          PrimaryButton(
+            label: app.authBusy ? 'Signing in...' : 'Sign In',
+            onTap: app.authBusy ? null : () => _submit(app),
+          ),
+          const SizedBox(height: 14),
+          const _Note(
+            text: 'Rider accounts are created in Supabase Auth and linked to the riders table.',
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _submit(AppState app) {
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (email.isEmpty || password.isEmpty) return;
+    app.signInRider(email, password);
   }
 }
 
@@ -541,7 +779,7 @@ class _DeliveredBanner extends StatelessWidget {
               ),
             ),
             Text(
-              '+ ${xaf(order.deliveryFeeXaf)}',
+              '+ ${xaf(order.totalFeeXaf)}',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w800,

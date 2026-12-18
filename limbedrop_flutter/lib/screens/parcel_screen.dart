@@ -37,7 +37,7 @@ class _ParcelScreenState extends State<ParcelScreen> {
   final _receiverPhone = TextEditingController(text: '+237 677 44 88 21');
 
   String _market = _markets.first;
-  String _zoneId = 'bota';
+  String? _zoneId;
   bool _prescription = false;
 
   @override
@@ -61,9 +61,24 @@ class _ParcelScreenState extends State<ParcelScreen> {
   int get _budgetXaf =>
       int.tryParse(_budget.text.replaceAll(RegExp('[^0-9]'), '')) ?? 0;
 
+  Zone _resolveZone(List<Zone> zones) {
+    if (zones.isEmpty) return const Zone('bota', 'Bota / Middle Farms', 1500);
+    if (_zoneId != null) {
+      for (final z in zones) {
+        if (z.id == _zoneId) return z;
+      }
+    }
+    return zones.firstWhere(
+      (z) => z.name == 'Bota / Middle Farms',
+      orElse: () => zones.first,
+    );
+  }
+
   void _submit(BuildContext context, int tab) {
+    final state = AppScope.of(context);
     final isMarket = tab == 0;
     final isPharmacy = tab == 1;
+    final zone = _resolveZone(state.zones);
     final String pickup;
     final String note;
     if (isMarket) {
@@ -83,12 +98,18 @@ class _ParcelScreenState extends State<ParcelScreen> {
       context,
       Draft(
         kind: OrderKind.parcel,
+        serviceType: isMarket
+            ? 'market'
+            : isPharmacy
+            ? 'pharmacy'
+            : 'parcel',
+        prescriptionUrl: isPharmacy && _prescription ? 'attached' : null,
         pickup: pickup,
         note: note,
         lines: const [],
         budgetXaf: isMarket ? _budgetXaf : 0,
       ),
-      zoneId: _zoneId,
+      zoneId: zone.id,
       landmark: _dropLandmark.text.trim(),
       phone: _receiverPhone.text.trim(),
     );
@@ -100,7 +121,7 @@ class _ParcelScreenState extends State<ParcelScreen> {
     final tab = state.errandTab;
     final isMarket = tab == 0;
     final isPharmacy = tab == 1;
-    final zone = zoneById(_zoneId, state.selectedCity);
+    final zone = _resolveZone(state.zones);
 
     return Column(
       children: [
@@ -157,7 +178,8 @@ class _ParcelScreenState extends State<ParcelScreen> {
               CapsLabel(tab == 2 ? 'DROP-OFF ZONE' : 'DELIVERY ZONE'),
               const SizedBox(height: 7),
               ZoneDropdown(
-                value: _zoneId,
+                value: zone.id,
+                zones: state.zones,
                 onChanged: (v) => setState(() => _zoneId = v),
               ),
               const SizedBox(height: 10),

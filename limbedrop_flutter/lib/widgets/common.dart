@@ -390,9 +390,15 @@ class InputShell extends StatelessWidget {
 }
 
 class ZoneDropdown extends StatelessWidget {
-  const ZoneDropdown({super.key, required this.value, required this.onChanged});
+  const ZoneDropdown({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.zones = limbeZones,
+  });
   final String value;
   final ValueChanged<String> onChanged;
+  final List<Zone> zones;
 
   @override
   Widget build(BuildContext context) => InputShell(
@@ -408,7 +414,7 @@ class ZoneDropdown extends StatelessWidget {
         ),
         style: kBody,
         borderRadius: BorderRadius.circular(14),
-        items: limbeZones
+        items: (zones.isEmpty ? limbeZones : zones)
             .map(
               (z) => DropdownMenuItem(
                 value: z.id,

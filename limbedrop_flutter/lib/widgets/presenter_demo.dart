@@ -18,9 +18,11 @@ Future<void> showPresenterDemoControls(BuildContext context) {
         PrimaryButton(
           label: 'Simulate Incoming Order',
           height: 46,
-          onTap: () {
+          onTap: () async {
             Navigator.of(dialog).pop();
-            _offerConsole(context, state, state.simulateIncoming());
+            final order = await state.simulateIncoming();
+            if (order == null || !context.mounted) return;
+            _offerConsole(context, state, order);
           },
         ),
         const SizedBox(height: 8),

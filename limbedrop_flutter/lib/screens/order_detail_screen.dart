@@ -22,12 +22,43 @@ class OrderDetailScreen extends StatelessWidget {
     final app = AppScope.of(context);
     final order = app.trackedOrder;
     if (order == null) {
-      return const Center(child: Text('No order selected.', style: kSmall));
+      if (app.trackedLoading) {
+        return const Center(
+          child: CircularProgressIndicator(strokeWidth: 2.4, color: kBrand),
+        );
+      }
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Text(
+            app.trackedMissing
+                ? 'Order not found. Check the tracking link.'
+                : 'No order selected.',
+            textAlign: TextAlign.center,
+            style: kSmall,
+          ),
+        ),
+      );
     }
-    final zone = zoneById(order.zoneId, order.city);
+    final zone = app.zoneForOrder(order);
     final pickupLabel = order.kind == OrderKind.parcel
         ? 'Picked up at ${order.pickup}'
         : order.pickup;
+
+    final delivered = order.deliveredAt;
+    int cappedEstimate(int ms) =>
+        delivered != null && ms > delivered ? delivered : ms;
+    final assignedAt =
+        order.acceptedAt ?? cappedEstimate(order.placedAt + 3 * 60000);
+    final sourcingAt =
+        order.pickedUpAt ?? cappedEstimate(order.placedAt + 11 * 60000);
+    final pickedUp = order.pickedUpAt;
+    final enRouteAt = pickedUp != null
+        ? (delivered != null && delivered > pickedUp
+              ? pickedUp + (delivered - pickedUp) ~/ 2
+              : pickedUp)
+        : cappedEstimate(order.placedAt + 16 * 60000);
+    final completedAt = delivered ?? order.placedAt + 21 * 60000;
 
     final steps = [
       (
@@ -38,19 +69,15 @@ class OrderDetailScreen extends StatelessWidget {
       (
         'Assigned to ${order.rider}',
         'NEBS T Logistics • motorcycle',
-        clock(order.placedAt + 3 * 60000),
+        clock(assignedAt),
       ),
-      (
-        'Sourcing at Depot / Vendor',
-        pickupLabel,
-        clock(order.placedAt + 11 * 60000),
-      ),
+      ('Sourcing at Depot / Vendor', pickupLabel, clock(sourcingAt)),
       (
         'En Route to Drop-off',
         'Rider is riding to ${zone.name}',
-        clock(order.placedAt + 16 * 60000),
+        clock(enRouteAt),
       ),
-      ('Completed', 'Handed over to you', clock(order.placedAt + 21 * 60000)),
+      ('Completed', 'Handed over to you', clock(completedAt)),
     ];
 
     final items = order.vendorAmountXaf;
@@ -87,7 +114,7 @@ class OrderDetailScreen extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        '${order.kind.label} • placed ${clock(order.placedAt)}',
+                        '${order.kindLabel} • placed ${clock(order.placedAt)}',
                         maxLines: 1,
                         softWrap: false,
                         style: kSmall,
@@ -115,11 +142,11 @@ class OrderDetailScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: const Color(0xFFF2C98A)),
                   ),
-                  child: const Text(
-                    delayNotice,
-                    maxLines: 1,
+                  child: Text(
+                    order.delayNote ?? delayNotice,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       color: Color(0xFF8A4B08),
@@ -231,7 +258,10 @@ class OrderDetailScreen extends StatelessWidget {
                   reached:
                       i < order.status.index ||
                       (order.isDelivered && i <= order.status.index),
-                  active: i == order.status.index && !order.isDelivered,
+                  active:
+                      i == order.status.index &&
+                      !order.isDelivered &&
+                      !order.isCancelled,
                   last: i == steps.length - 1,
                 ),
               if (order.cancelledAt != null) ...[
@@ -252,7 +282,7 @@ class OrderDetailScreen extends StatelessWidget {
                   ),
                 ),
               ],
-              if (order.isLive) ...[
+              if (order.isLive && !app.liveMode) ...[
                 const SizedBox(height: 4),
                 Center(
                   child: TextButton(
@@ -289,7 +319,9 @@ class OrderDetailScreen extends StatelessWidget {
                   label: 'WhatsApp',
                   icon: Icons.chat_bubble_outline_rounded,
                   height: 46,
-                  onTap: () => _open('https://wa.me/237675221100'),
+                  onTap: () => _open(
+                    'https://wa.me/237675221100?text=${Uri.encodeComponent('Track ${order.id} live: ${app.trackingLink(order.id)}')}',
+                  ),
                 ),
               ),
             ],

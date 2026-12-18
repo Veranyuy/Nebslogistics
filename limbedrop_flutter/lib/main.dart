@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'app_state.dart';
 import 'data.dart';
@@ -11,11 +12,19 @@ import 'screens/orders_screen.dart';
 import 'screens/parcel_screen.dart';
 import 'screens/rider_screen.dart';
 import 'screens/vendor_screen.dart';
+import 'services/supabase_service.dart';
 import 'theme.dart';
 import 'widgets/checkout_sheet.dart';
 import 'widgets/common.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await SupabaseService.init();
+  } catch (_) {
+    // A bad or missing connection keeps the app on its local demo data.
+  }
+  usePathUrlStrategy();
   runApp(const NebsTApp());
 }
 
@@ -27,12 +36,23 @@ class NebsTApp extends StatefulWidget {
 }
 
 class _NebsTAppState extends State<NebsTApp> {
-  final _state = AppState();
+  final _state = AppState(service: SupabaseService.instance);
 
   @override
   void dispose() {
     _state.dispose();
     super.dispose();
+  }
+
+  Route<dynamic>? _route(RouteSettings settings) {
+    final name = settings.name ?? '/';
+    final match = RegExp(r'/track/([^/?#]+)').firstMatch(name);
+    if (match == null) return null;
+    final code = Uri.decodeComponent(match.group(1)!);
+    return MaterialPageRoute<void>(
+      settings: settings,
+      builder: (_) => PhoneFrame(child: _TrackRoute(code: code)),
+    );
   }
 
   @override
@@ -42,9 +62,35 @@ class _NebsTAppState extends State<NebsTApp> {
       title: 'NEBS T — Your City Assistant',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      onGenerateRoute: _route,
       home: const PhoneFrame(child: AppShell()),
     ),
   );
+}
+
+/// Public `/track/:trackingCode` route. Opens the live tracking screen.
+class _TrackRoute extends StatefulWidget {
+  const _TrackRoute({required this.code});
+  final String code;
+
+  @override
+  State<_TrackRoute> createState() => _TrackRouteState();
+}
+
+class _TrackRouteState extends State<_TrackRoute> {
+  bool _started = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    if (!_started && !state.loading) {
+      _started = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        state.openTrackCode(widget.code);
+      });
+    }
+    return const AppShell();
+  }
 }
 
 class PhoneFrame extends StatelessWidget {
@@ -110,6 +156,9 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    if (state.loading) {
+      return const _AppLoading();
+    }
     final showCart =
         (state.screen == AppScreen.vendor || state.screen == AppScreen.gas) &&
         state.cartCount > 0;
@@ -134,7 +183,11 @@ class AppShell extends StatelessWidget {
               child: CartBar(
                 count: state.cartCount,
                 total: state.cartTotal,
-                onTap: () => showCheckoutSheet(context, state.draft!),
+                onTap: () => showCheckoutSheet(
+                  context,
+                  state.draft!,
+                  zoneId: state.defaultZoneId,
+                ),
               ),
             ),
           if (showNav)
@@ -151,4 +204,30 @@ class AppShell extends StatelessWidget {
       ),
     );
   }
+}
+
+class _AppLoading extends StatelessWidget {
+  const _AppLoading();
+
+  @override
+  Widget build(BuildContext context) => const Stack(
+    fit: StackFit.expand,
+    children: [
+      AmbientBackground(),
+      Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            BrandMark(size: 46),
+            SizedBox(height: 16),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.4, color: kBrand),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }

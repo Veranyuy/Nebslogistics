@@ -1,4 +1,4 @@
-// Mock data and shared helpers for the NEBS T prototype.
+// Shared models, helpers and the local fallback data for the NEBS T app.
 
 const appTagline = 'Your City Assistant';
 const assistantName = 'Dr. Samuel Bike';
@@ -18,13 +18,20 @@ enum OrderKind {
 }
 
 enum Payment {
-  mtn('MTN MoMo'),
-  orange('Orange Money'),
-  cash('Cash on Delivery');
+  mtn('MTN MoMo', 'mtn_momo'),
+  orange('Orange Money', 'orange_money'),
+  cash('Cash on Delivery', 'cash');
 
-  const Payment(this.label);
+  const Payment(this.label, this.dbValue);
   final String label;
+  final String dbValue;
 }
+
+Payment paymentFromDb(String? value) => switch (value) {
+  'mtn_momo' => Payment.mtn,
+  'orange_money' => Payment.orange,
+  _ => Payment.cash,
+};
 
 /// The order lifecycle: confirmed -> assigned -> sourcing -> enRoute -> delivered.
 enum OrderStatus {
@@ -40,15 +47,43 @@ enum OrderStatus {
   bool get isDelivered => this == OrderStatus.delivered;
 
   OrderStatus get next => isDelivered ? this : OrderStatus.values[index + 1];
+
+  String get dbValue => switch (this) {
+    OrderStatus.enRoute => 'en_route',
+    _ => name,
+  };
 }
 
+OrderStatus orderStatusFromDb(String? value) => switch (value) {
+  'assigned' => OrderStatus.assigned,
+  'sourcing' => OrderStatus.sourcing,
+  'en_route' => OrderStatus.enRoute,
+  'delivered' => OrderStatus.delivered,
+  _ => OrderStatus.confirmed,
+};
+
+OrderKind orderKindFromServiceType(String? type) => switch (type) {
+  'food' => OrderKind.food,
+  'gas' => OrderKind.gas,
+  'market' || 'local_shop' => OrderKind.groceries,
+  _ => OrderKind.parcel,
+};
+
 class Dish {
-  const Dish(this.id, this.name, this.price, this.category, this.img);
+  const Dish(
+    this.id,
+    this.name,
+    this.price,
+    this.category,
+    this.img, {
+    this.description,
+  });
   final String id;
   final String name;
   final int price;
   final String category;
   final String img;
+  final String? description;
 }
 
 class Vendor {
@@ -58,14 +93,22 @@ class Vendor {
     this.zone,
     this.rating,
     this.img,
-    this.dishes,
-  );
+    this.dishes, {
+    this.category = 'food',
+    this.landmark = '',
+    this.phone = '',
+    this.isSpotlight = false,
+  });
   final String id;
   final String name;
   final String zone;
   final double rating;
   final String img;
   final List<Dish> dishes;
+  final String category;
+  final String landmark;
+  final String phone;
+  final bool isSpotlight;
 }
 
 class Zone {
@@ -73,6 +116,37 @@ class Zone {
   final String id;
   final String name;
   final int fee;
+}
+
+class Rider {
+  const Rider({
+    required this.id,
+    this.userId,
+    required this.name,
+    this.phone = '',
+    this.plate = '',
+    this.isOnline = false,
+    this.role = 'rider',
+  });
+  final String id;
+  final String? userId;
+  final String name;
+  final String phone;
+  final String plate;
+  final bool isOnline;
+  final String role;
+
+  bool get isLead => role == 'lead';
+
+  Rider copyWith({bool? isOnline}) => Rider(
+    id: id,
+    userId: userId,
+    name: name,
+    phone: phone,
+    plate: plate,
+    isOnline: isOnline ?? this.isOnline,
+    role: role,
+  );
 }
 
 /// A spot that "Use Present Location" can detect in Limbe.
@@ -93,25 +167,18 @@ const presentSpots = <PresentSpot>[
 ];
 
 class City {
-  const City(this.name, {this.active = false, this.zones = const []});
+  const City(
+    this.name, {
+    this.id = '',
+    this.active = false,
+    this.zones = const [],
+  });
+  final String id;
   final String name;
   final bool active;
   final List<Zone> zones;
 
   bool get comingSoon => !active;
-}
-
-class GasBrand {
-  const GasBrand(this.id, this.name);
-  final String id;
-  final String name;
-}
-
-class GasSize {
-  const GasSize(this.id, this.label, this.price);
-  final String id;
-  final String label;
-  final int price;
 }
 
 class CartLine {
@@ -128,6 +195,20 @@ class CartLine {
 
   CartLine copyWith({int? qty}) =>
       CartLine(id: id, name: name, price: price, qty: qty ?? this.qty);
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'price': price,
+    'qty': qty,
+  };
+
+  static CartLine fromJson(Map<String, dynamic> json) => CartLine(
+    id: (json['id'] ?? '').toString(),
+    name: (json['name'] ?? '').toString(),
+    price: (json['price'] as num?)?.toInt() ?? 0,
+    qty: (json['qty'] as num?)?.toInt() ?? 1,
+  );
 }
 
 class Draft {
@@ -137,6 +218,8 @@ class Draft {
     this.note,
     required this.lines,
     this.budgetXaf,
+    this.serviceType,
+    this.prescriptionUrl,
   });
   final OrderKind kind;
   final String pickup;
@@ -145,32 +228,47 @@ class Draft {
 
   /// Errand budget cap, used when the draft has no priced lines.
   final int? budgetXaf;
+
+  /// Supabase `orders.service_type` value for this draft.
+  final String? serviceType;
+  final String? prescriptionUrl;
 }
 
 class OrderModel {
   const OrderModel({
     required this.id,
+    this.dbId = '',
     required this.city,
     required this.kind,
+    this.serviceType = '',
     required this.pickup,
     this.note,
     required this.zoneId,
     required this.lines,
     required this.vendorAmountXaf,
     required this.deliveryFeeXaf,
+    this.errandFeeXaf = 0,
     required this.payment,
     required this.placedAt,
     this.status = OrderStatus.confirmed,
     this.rider = assistantName,
+    this.riderId,
     this.delayed = false,
+    this.delayNote,
     this.landmark,
     this.phone,
     this.cancelledAt,
+    this.acceptedAt,
+    this.pickedUpAt,
+    this.deliveredAt,
+    this.prescriptionUrl,
   });
 
   final String id;
+  final String dbId;
   final String city;
   final OrderKind kind;
+  final String serviceType;
   final String pickup;
   final String? note;
   final String zoneId;
@@ -181,43 +279,75 @@ class OrderModel {
 
   /// What the assistant earns for this trip.
   final int deliveryFeeXaf;
+  final int errandFeeXaf;
   final Payment payment;
   final int placedAt;
   final OrderStatus status;
   final String rider;
+  final String? riderId;
   final bool delayed;
+  final String? delayNote;
   final String? landmark;
   final String? phone;
   final int? cancelledAt;
+  final int? acceptedAt;
+  final int? pickedUpAt;
+  final int? deliveredAt;
+  final String? prescriptionUrl;
 
-  int get totalXaf => vendorAmountXaf + deliveryFeeXaf;
+  int get totalXaf => vendorAmountXaf + deliveryFeeXaf + errandFeeXaf;
+  int get totalFeeXaf => deliveryFeeXaf + errandFeeXaf;
   bool get isDelivered => status.isDelivered;
   bool get isCancelled => cancelledAt != null;
   bool get isLive => !isDelivered && !isCancelled;
+
+  /// Readable service name. Falls back to the local kind label.
+  String get kindLabel => switch (serviceType) {
+    'market' => 'Market Shopping',
+    'pharmacy' => 'Pharmacy',
+    'local_shop' => 'Local Shops',
+    'parcel' => 'Send a Parcel',
+    _ => kind.label,
+  };
 
   OrderModel copyWith({
     OrderStatus? status,
     int? cancelledAt,
     String? rider,
+    String? riderId,
     bool? delayed,
+    String? delayNote,
+    bool clearDelayNote = false,
+    int? acceptedAt,
+    int? pickedUpAt,
+    int? deliveredAt,
   }) => OrderModel(
     id: id,
+    dbId: dbId,
     city: city,
     kind: kind,
+    serviceType: serviceType,
     pickup: pickup,
     note: note,
     zoneId: zoneId,
     lines: lines,
     vendorAmountXaf: vendorAmountXaf,
     deliveryFeeXaf: deliveryFeeXaf,
+    errandFeeXaf: errandFeeXaf,
     payment: payment,
     placedAt: placedAt,
     status: status ?? this.status,
     rider: rider ?? this.rider,
+    riderId: riderId ?? this.riderId,
     delayed: delayed ?? this.delayed,
+    delayNote: clearDelayNote ? null : (delayNote ?? this.delayNote),
     landmark: landmark,
     phone: phone,
     cancelledAt: cancelledAt ?? this.cancelledAt,
+    acceptedAt: acceptedAt ?? this.acceptedAt,
+    pickedUpAt: pickedUpAt ?? this.pickedUpAt,
+    deliveredAt: deliveredAt ?? this.deliveredAt,
+    prescriptionUrl: prescriptionUrl,
   );
 }
 
@@ -232,22 +362,12 @@ const limbeZones = <Zone>[
 ];
 
 const cities = <City>[
-  City('Limbe', active: true, zones: limbeZones),
-  City('Buea'),
-  City('Tiko'),
-  City('Mutengene'),
-  City('Kumba'),
+  City('Limbe', id: 'c-limbe', active: true, zones: limbeZones),
+  City('Buea', id: 'c-buea'),
+  City('Tiko', id: 'c-tiko'),
+  City('Mutengene', id: 'c-mutengene'),
+  City('Kumba', id: 'c-kumba'),
 ];
-
-City cityByName(String name) =>
-    cities.firstWhere((c) => c.name == name, orElse: () => cities.first);
-
-List<Zone> zonesFor(String city) => cityByName(city).zones;
-
-Zone zoneById(String id, [String city = 'Limbe']) {
-  final list = zonesFor(city);
-  return list.firstWhere((z) => z.id == id, orElse: () => list.first);
-}
 
 const vendors = <Vendor>[
   Vendor(
@@ -293,6 +413,7 @@ const vendors = <Vendor>[
         'assets/img/dishes/water.jpg',
       ),
     ],
+    isSpotlight: true,
   ),
   Vendor(
     'down-beach',
@@ -330,6 +451,7 @@ const vendors = <Vendor>[
         'assets/img/dishes/bissap.jpg',
       ),
     ],
+    isSpotlight: true,
   ),
   Vendor(
     'nama',
@@ -411,27 +533,191 @@ const vendors = <Vendor>[
         'assets/img/dishes/onions.jpg',
       ),
     ],
+    category: 'local_shop',
+    isSpotlight: true,
   ),
 ];
 
-const gasBrands = <GasBrand>[
-  GasBrand('tradex', 'Tradex'),
-  GasBrand('total', 'TotalEnergies'),
-  GasBrand('bocom', 'BOCOM'),
-  GasBrand('sctm', 'SCTM'),
+/// Sample local shops and pharmacies when the backend is not configured.
+const fallbackExtraVendors = <Vendor>[
+  Vendor(
+    'limbe-fresh-mart',
+    'Limbe Fresh Mart',
+    'Mile 1',
+    4.4,
+    'assets/img/vendors/bota-market.jpg',
+    [
+      Dish(
+        'rice-5',
+        'Rice 5 kg',
+        6000,
+        'Provisions',
+        'assets/img/dishes/rice.jpg',
+      ),
+      Dish(
+        'oil-1l',
+        'Cooking Oil 1 L',
+        1800,
+        'Provisions',
+        'assets/img/dishes/oil.jpg',
+      ),
+      Dish(
+        'detergent-1kg',
+        'Detergent 1 kg',
+        1200,
+        'Household',
+        'assets/img/dishes/detergent.jpg',
+      ),
+    ],
+    category: 'local_shop',
+  ),
+  Vendor(
+    'bota-care-pharmacy',
+    'Bota Care Pharmacy',
+    'Bota / Middle Farms',
+    4.6,
+    'assets/img/parcel.jpg',
+    [
+      Dish(
+        'malaria-kit',
+        'Malaria Test Kit',
+        1500,
+        'Health',
+        'assets/img/parcel.jpg',
+      ),
+      Dish(
+        'paracetamol',
+        'Paracetamol 500 mg',
+        500,
+        'Health',
+        'assets/img/parcel.jpg',
+      ),
+    ],
+    category: 'pharmacy',
+  ),
 ];
 
-const gasSizes = <GasSize>[
-  GasSize('6', '6 kg', 3200),
-  GasSize('12.5', '12.5 kg', 6500),
+/// Gas vendors for the local fallback when the backend is not configured.
+const fallbackGasVendors = <Vendor>[
+  Vendor(
+    'gas-total',
+    'TotalEnergies',
+    'Mile 2',
+    4.7,
+    'assets/img/gas/total.jpg',
+    fallbackGasOptions,
+    category: 'gas',
+    landmark: 'Mile 2, near Total Station',
+  ),
+  Vendor(
+    'gas-bocom',
+    'BOCOM',
+    'Half Mile',
+    4.6,
+    'assets/img/gas/bocom.jpg',
+    fallbackGasOptions,
+    category: 'gas',
+    landmark: 'Half Mile, BOCOM depot',
+  ),
+  Vendor(
+    'gas-sctm',
+    'SCTM',
+    'Down Beach',
+    4.5,
+    'assets/img/gas/sctm.jpg',
+    fallbackGasOptions,
+    category: 'gas',
+    landmark: 'Down Beach, SCTM depot',
+  ),
+  Vendor(
+    'gas-tradex',
+    'Tradex',
+    'Half Mile',
+    4.6,
+    'assets/img/gas/tradex.jpg',
+    fallbackGasOptions,
+    category: 'gas',
+    landmark: 'Half Mile, Tradex depot',
+  ),
 ];
 
-const newCylinderExtra = 22000;
+/// Cylinder options for the local fallback when no gas vendors are loaded.
+const fallbackGasOptions = <Dish>[
+  Dish(
+    'gas-6-swap',
+    '6 kg Gas Swap',
+    3200,
+    'Cylinders',
+    'assets/img/gas/tradex.jpg',
+  ),
+  Dish(
+    'gas-12.5-swap',
+    '12.5 kg Gas Swap',
+    6500,
+    'Cylinders',
+    'assets/img/gas/tradex.jpg',
+  ),
+  Dish(
+    'gas-6-new',
+    '6 kg New Cylinder + Gas',
+    25200,
+    'Cylinders',
+    'assets/img/gas/tradex.jpg',
+  ),
+  Dish(
+    'gas-12.5-new',
+    '12.5 kg New Cylinder + Gas',
+    28500,
+    'Cylinders',
+    'assets/img/gas/tradex.jpg',
+  ),
+];
 
 const errandTypes = ['Market Shopping', 'Pharmacy', 'Send Parcel'];
 
+const fallbackRiders = <Rider>[
+  Rider(
+    id: 'lead',
+    name: assistantName,
+    phone: '+237 675 22 11 00',
+    plate: 'Bike #1',
+    isOnline: true,
+    role: 'lead',
+  ),
+  Rider(
+    id: 'emmanuel',
+    name: 'Rider Emmanuel',
+    phone: '+237 675 22 11 22',
+    plate: 'Bike #2',
+    isOnline: true,
+    role: 'rider',
+  ),
+];
+
 Vendor vendorById(String id) =>
     vendors.firstWhere((v) => v.id == id, orElse: () => vendors.first);
+
+Vendor? fallbackVendorByName(String name) {
+  for (final v in [...vendors, ...fallbackExtraVendors]) {
+    if (v.name == name) return v;
+  }
+  return null;
+}
+
+Dish? fallbackDishByName(String name) {
+  for (final v in [...vendors, ...fallbackExtraVendors]) {
+    for (final d in v.dishes) {
+      if (d.name == name) return d;
+    }
+  }
+  return null;
+}
+
+String vendorImageForCategory(String category) => switch (category) {
+  'local_shop' => 'assets/img/vendors/bota-market.jpg',
+  'pharmacy' => 'assets/img/parcel.jpg',
+  _ => 'assets/img/vendors/half-mile.jpg',
+};
 
 int linesTotal(List<CartLine> lines) =>
     lines.fold(0, (sum, l) => sum + l.price * l.qty);

@@ -59,6 +59,8 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   );
   Payment _payment = Payment.cash;
   bool _detecting = false;
+  bool _placing = false;
+  String? _placeError;
   Timer? _detectTimer;
 
   static const _payments = [Payment.cash, Payment.mtn, Payment.orange];
@@ -108,8 +110,16 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final zones = state.zones;
-    final zone = zoneById(_zoneId, state.selectedCity);
+    final zones = state.zones.isEmpty ? limbeZones : state.zones;
+    final resolvedZoneId = zones.any((z) => z.id == _zoneId)
+        ? _zoneId
+        : zones.any((z) => z.id == state.defaultZoneId)
+        ? state.defaultZoneId
+        : zones.first.id;
+    final zone = zones.firstWhere(
+      (z) => z.id == resolvedZoneId,
+      orElse: () => zones.first,
+    );
     final vendor = draftAmount(widget.draft);
     final fee = zone.fee;
     final total = vendor + fee;
@@ -162,7 +172,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
-                    value: _zoneId,
+                    value: resolvedZoneId,
                     isExpanded: true,
                     icon: const Icon(
                       Icons.keyboard_arrow_down_rounded,
@@ -277,19 +287,45 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                   ],
                 ),
               ),
+              if (_placeError != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _placeError!,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: kRed,
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               PrimaryButton(
-                label: 'Place NEBS T Order',
-                onTap: () {
-                  Navigator.of(context).pop();
-                  state.placeOrder(
-                    widget.draft,
-                    zoneId: _zoneId,
-                    payment: _payment,
-                    landmark: _landmark.text.trim(),
-                    phone: _phone.text.trim(),
-                  );
-                },
+                label: _placing ? 'Placing Order...' : 'Place NEBS T Order',
+                onTap: _placing
+                    ? null
+                    : () async {
+                        setState(() {
+                          _placing = true;
+                          _placeError = null;
+                        });
+                        final ok = await state.placeOrder(
+                          widget.draft,
+                          zoneId: zone.id,
+                          payment: _payment,
+                          landmark: _landmark.text.trim(),
+                          phone: _phone.text.trim(),
+                        );
+                        if (!context.mounted) return;
+                        if (ok) {
+                          Navigator.of(context).pop();
+                        } else {
+                          setState(() {
+                            _placing = false;
+                            _placeError =
+                                state.lastError ?? 'Could not place the order.';
+                          });
+                        }
+                      },
               ),
             ],
           ),

@@ -66,12 +66,13 @@ class _HomeScreenState extends State<HomeScreen>
     final state = AppScope.of(context);
     final q = _search.text.trim().toLowerCase();
     final shops = q.isEmpty
-        ? vendors.take(3).toList()
-        : vendors
+        ? state.spotlightVendors
+        : state.allVendors
               .where(
                 (v) =>
-                    v.name.toLowerCase().contains(q) ||
-                    v.dishes.any((d) => d.name.toLowerCase().contains(q)),
+                    v.category != 'gas' &&
+                    (v.name.toLowerCase().contains(q) ||
+                        v.dishes.any((d) => d.name.toLowerCase().contains(q))),
               )
               .toList();
 
@@ -234,7 +235,8 @@ class _HomeScreenState extends State<HomeScreen>
                           image: 'assets/images/services/food_vendors.png',
                           title: 'Food Vendors',
                           sub: 'Local meals & grills',
-                          onTap: () => state.openVendor('half-mile'),
+                          onTap: () =>
+                              state.openVendor(state.firstVendorId('food')),
                         ),
                       ),
                     ),
@@ -296,7 +298,9 @@ class _HomeScreenState extends State<HomeScreen>
                           image: 'assets/images/services/local_shops.png',
                           title: 'Local Shops',
                           sub: 'Supermarkets & provisions',
-                          onTap: () => state.openVendor('bota-market'),
+                          onTap: () => state.openVendor(
+                            state.firstVendorId('local_shop'),
+                          ),
                         ),
                       ),
                     ),
@@ -334,7 +338,7 @@ class _HomeScreenState extends State<HomeScreen>
               ),
               const Spacer(),
               GestureDetector(
-                onTap: () => state.openVendor('half-mile'),
+                onTap: () => state.openVendor(state.firstVendorId('food')),
                 child: const Text(
                   'See all',
                   style: TextStyle(
