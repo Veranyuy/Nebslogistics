@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../services/rider_gps.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/presenter_demo.dart';
+import '../widgets/rider_task_map.dart';
 import 'auth_screen.dart';
 
 class RiderScreen extends StatefulWidget {
@@ -19,9 +23,107 @@ class _RiderScreenState extends State<RiderScreen> {
   int get _tab => AppScope.of(context).riderTab;
   bool _online = true;
 
+  AppState? _app;
+  RiderGpsWatch? _gpsWatch;
+  List<String> _gpsOrderIds = const [];
+  RiderGpsFix? _pendingFix;
+  RiderGpsFix? _sentFix;
+  DateTime? _lastSentAt;
+  Timer? _gpsSendTimer;
+  String? _gpsError;
+
+  @override
+  void dispose() {
+    _gpsSendTimer?.cancel();
+    _gpsWatch?.stop();
+    super.dispose();
+  }
+
+  /// Starts, keeps or stops the location watch so GPS is sent only while a
+  /// delivery is on the way.
+  void _applyGpsTargets(List<String> orderIds) {
+    if (!mounted) return;
+    final hadOrders = _gpsOrderIds.isNotEmpty;
+    _gpsOrderIds = orderIds;
+    if (orderIds.isEmpty) {
+      if (hadOrders || _gpsWatch != null) _stopGps(hadOrders);
+      return;
+    }
+    if (_gpsWatch != null) return;
+    _gpsError = null;
+    _gpsWatch = startRiderGps(onFix: _onGpsFix, onError: _onGpsError);
+    setState(() {});
+  }
+
+  void _stopGps(bool refresh) {
+    _gpsWatch?.stop();
+    _gpsWatch = null;
+    _gpsSendTimer?.cancel();
+    _gpsSendTimer = null;
+    _pendingFix = null;
+    final hadState = _sentFix != null || _gpsError != null;
+    _sentFix = null;
+    _lastSentAt = null;
+    _gpsError = null;
+    if (refresh && hadState && mounted) setState(() {});
+  }
+
+  void _onGpsFix(RiderGpsFix fix) {
+    if (!mounted) return;
+    _pendingFix = fix;
+    if (_gpsError != null) setState(() => _gpsError = null);
+    _sendPendingFix();
+  }
+
+  void _onGpsError(String message) {
+    if (!mounted) return;
+    setState(() => _gpsError = message);
+  }
+
+  /// Sends at most one GPS point every four seconds. Later fixes are kept and
+  /// sent when the timer ends, so the customer map stays smooth.
+  void _sendPendingFix({bool force = false}) {
+    final fix = _pendingFix;
+    final app = _app;
+    if (fix == null || app == null || _gpsOrderIds.isEmpty || !mounted) return;
+    final now = DateTime.now();
+    final last = _lastSentAt;
+    if (!force &&
+        last != null &&
+        now.difference(last) < const Duration(seconds: 4)) {
+      _gpsSendTimer ??= Timer(const Duration(seconds: 4), () {
+        _gpsSendTimer = null;
+        if (mounted) _sendPendingFix(force: true);
+      });
+      return;
+    }
+    _pendingFix = null;
+    _lastSentAt = now;
+    final ids = List<String>.from(_gpsOrderIds);
+    for (final id in ids) {
+      app.sendRiderLocation(id, fix.latitude, fix.longitude).then((ok) {
+        if (!mounted) return;
+        if (ok) {
+          setState(() {
+            _sentFix = fix;
+            _gpsError = null;
+          });
+        } else {
+          setState(
+            () => _gpsError =
+                'Could not send the live location. Check the connection.',
+          );
+        }
+      });
+    }
+  }
+
+  void _retryGps() => _stopGps(true);
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    _app = app;
     if (app.liveMode) {
       if (!app.authChecked) {
         return const Center(
@@ -38,6 +140,13 @@ class _RiderScreenState extends State<RiderScreen> {
     final rider = app.signedInRider;
     final riderName = rider?.name ?? assistantName;
     final online = app.liveMode ? (rider?.isOnline ?? false) : _online;
+    final enRouteIds = [
+      for (final o in active)
+        if (o.status == OrderStatus.enRoute) o.id,
+    ];
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _applyGpsTargets(enRouteIds),
+    );
 
     return Column(
       children: [
@@ -200,6 +309,10 @@ class _RiderScreenState extends State<RiderScreen> {
       ],
       _todayCard(done, earned),
       const SizedBox(height: 14),
+      if (active.any((o) => o.status == OrderStatus.enRoute)) ...[
+        _gpsCard(),
+        const SizedBox(height: 12),
+      ],
       if (!online)
         const _Note(text: 'You are offline. Dispatch will not send new tasks.')
       else if (active.isEmpty)
@@ -213,10 +326,110 @@ class _RiderScreenState extends State<RiderScreen> {
         ],
       _Note(
         text: app.liveMode
-            ? 'Status buttons update the live order. The customer tracking screen follows in real time.'
-            : 'This is a demo. Tap the button to move the task to the next step.',
+            ? 'Status buttons update the live order. While a delivery is on the way, your phone shares its GPS position with the customer map.'
+            : 'This is a demo. Tap the button to move the task to the next step. While it is on the way, your browser location moves the courier marker on the customer map.',
       ),
     ];
+  }
+
+  /// Card that shows whether the console is sharing live GPS with the
+  /// customer tracking screen.
+  Widget _gpsCard() {
+    final error = _gpsError;
+    final sharing = _sentFix != null && error == null;
+    final waiting = _sentFix == null && error == null;
+    final title = sharing
+        ? 'Sharing live GPS'
+        : waiting
+        ? 'Getting your live GPS…'
+        : 'Live GPS is off';
+    final sub =
+        error ??
+        (sharing
+            ? 'The customer map follows your position while this delivery is on the way.'
+            : 'Allow location access in your browser so the customer map can follow you.');
+    final icon = sharing
+        ? Icons.gps_fixed_rounded
+        : error != null
+        ? Icons.location_off_rounded
+        : Icons.my_location_rounded;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: sharing ? kGreenSoft : kSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: sharing ? kBrand.withValues(alpha: 0.4) : kLine,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: sharing ? kGreen : kSurface,
+              shape: BoxShape.circle,
+              border: sharing ? null : Border.all(color: kLine),
+            ),
+            child: Icon(
+              icon,
+              size: 17,
+              color: sharing
+                  ? Colors.white
+                  : error != null
+                  ? const Color(0xFFB45309)
+                  : kMuted,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: sharing ? kGreenDeep : kInk,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  sub,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    color: sharing ? kGreenDeep : kMuted,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (error != null) ...[
+            const SizedBox(width: 6),
+            TextButton(
+              onPressed: _retryGps,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Try again',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: kGreenDeep,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   List<Widget> _earningsTab(List<OrderModel> done, int earned) {
@@ -555,6 +768,18 @@ class _RiderScreenState extends State<RiderScreen> {
             icon: Icons.arrow_forward_rounded,
             label: 'DROP-OFF',
             value: app.zoneName(order),
+          ),
+          const SizedBox(height: 12),
+          TaskRouteMap(
+            order: order,
+            zoneName: app.zoneName(order),
+            height: 142,
+            borderRadius: 14,
+            onTap: () => showRiderRouteSheet(
+              context,
+              order: order,
+              zoneName: app.zoneName(order),
+            ),
           ),
           const SizedBox(height: 14),
           Row(

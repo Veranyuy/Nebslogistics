@@ -275,6 +275,43 @@ class OutlineButton extends StatelessWidget {
   );
 }
 
+/// Inline red note used when the present-location lookup fails.
+class LocationErrorNote extends StatelessWidget {
+  const LocationErrorNote({super.key, required this.message});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFDECEC),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: kRed.withValues(alpha: 0.20)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 1),
+          child: Icon(Icons.error_outline_rounded, size: 15, color: kRed),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            message,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: kRed,
+              height: 1.35,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class CircleBack extends StatelessWidget {
   const CircleBack({super.key, required this.onTap, this.onImage = false});
   final VoidCallback onTap;

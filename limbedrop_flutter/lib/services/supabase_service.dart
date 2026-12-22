@@ -112,6 +112,23 @@ class SupabaseService {
     await client.from('orders').update(patch).eq('id', id);
   }
 
+  /// Writes the rider's live GPS point onto an order while it is on the way.
+  Future<void> updateRiderLocation(
+    String id,
+    double lat,
+    double lng,
+    DateTime at,
+  ) async {
+    await client
+        .from('orders')
+        .update({
+          'rider_lat': lat,
+          'rider_lng': lng,
+          'rider_location_at': at.toUtc().toIso8601String(),
+        })
+        .eq('id', id);
+  }
+
   Stream<List<Map<String, dynamic>>> streamOrder(String id) => client
       .from('orders')
       .stream(primaryKey: ['id'])

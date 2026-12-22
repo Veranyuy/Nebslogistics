@@ -31,9 +31,7 @@ class _ParcelScreenState extends State<ParcelScreen> {
   final _pickupLandmark = TextEditingController(
     text: 'Mile 1, opposite the market gate',
   );
-  final _dropLandmark = TextEditingController(
-    text: 'Mile 4, behind Presbyterian Church',
-  );
+  final _dropLandmark = TextEditingController();
   final _receiverPhone = TextEditingController(text: '+237 677 44 88 21');
 
   String _market = _markets.first;
@@ -491,6 +489,13 @@ class _ParcelScreenState extends State<ParcelScreen> {
                 isDense: true,
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.zero,
+                hintText: 'Enter your drop-off landmark',
+                hintMaxLines: 1,
+                hintStyle: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: kMuted,
+                ),
               ),
             ),
           ),

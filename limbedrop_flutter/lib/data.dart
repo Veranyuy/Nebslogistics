@@ -149,23 +149,6 @@ class Rider {
   );
 }
 
-/// A spot that "Use Present Location" can detect in Limbe.
-class PresentSpot {
-  const PresentSpot(this.label, this.zoneName);
-  final String label;
-  final String zoneName;
-}
-
-const defaultLastUsedLocationLabel = 'Half Mile — Near Market Junction';
-const defaultLastUsedZoneName = 'Half Mile';
-
-const presentSpots = <PresentSpot>[
-  PresentSpot('Mile 4 — Behind Presbyterian Church', 'Mile 4'),
-  PresentSpot('Down Beach — Near Lighthouse', 'Down Beach'),
-  PresentSpot('Bota — Near Hospital Junction', 'Bota / Middle Farms'),
-  PresentSpot('Mile 2 — Near Total Station', 'Mile 2'),
-];
-
 class City {
   const City(
     this.name, {
@@ -253,6 +236,9 @@ class OrderModel {
     this.status = OrderStatus.confirmed,
     this.rider = assistantName,
     this.riderId,
+    this.riderLat,
+    this.riderLng,
+    this.riderLocationAt,
     this.delayed = false,
     this.delayNote,
     this.landmark,
@@ -285,6 +271,11 @@ class OrderModel {
   final OrderStatus status;
   final String rider;
   final String? riderId;
+
+  /// Last GPS point sent by the rider console while the order is on the way.
+  final double? riderLat;
+  final double? riderLng;
+  final int? riderLocationAt;
   final bool delayed;
   final String? delayNote;
   final String? landmark;
@@ -301,6 +292,9 @@ class OrderModel {
   bool get isCancelled => cancelledAt != null;
   bool get isLive => !isDelivered && !isCancelled;
 
+  /// True when the rider console has sent a GPS point for this order.
+  bool get hasRiderGps => riderLat != null && riderLng != null;
+
   /// Readable service name. Falls back to the local kind label.
   String get kindLabel => switch (serviceType) {
     'market' => 'Market Shopping',
@@ -315,6 +309,9 @@ class OrderModel {
     int? cancelledAt,
     String? rider,
     String? riderId,
+    double? riderLat,
+    double? riderLng,
+    int? riderLocationAt,
     bool? delayed,
     String? delayNote,
     bool clearDelayNote = false,
@@ -339,6 +336,9 @@ class OrderModel {
     status: status ?? this.status,
     rider: rider ?? this.rider,
     riderId: riderId ?? this.riderId,
+    riderLat: riderLat ?? this.riderLat,
+    riderLng: riderLng ?? this.riderLng,
+    riderLocationAt: riderLocationAt ?? this.riderLocationAt,
     delayed: delayed ?? this.delayed,
     delayNote: clearDelayNote ? null : (delayNote ?? this.delayNote),
     landmark: landmark,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../services/current_location.dart';
 import '../theme.dart';
 import '../widgets/city_sheet.dart';
 import '../widgets/common.dart';
@@ -24,8 +25,8 @@ class _HomeScreenState extends State<HomeScreen>
   late final AnimationController _entrance;
   late final List<CurvedAnimation> _cardIn;
   late final List<Animation<Offset>> _cardSlide;
-  Timer? _detectTimer;
   bool _locating = false;
+  String? _locationError;
 
   @override
   void initState() {
@@ -54,7 +55,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
-    _detectTimer?.cancel();
     for (final a in _cardIn) {
       a.dispose();
     }
@@ -68,39 +68,48 @@ class _HomeScreenState extends State<HomeScreen>
     child: SlideTransition(position: _cardSlide[index], child: child),
   );
 
-  /// Finds the present location in Limbe and shows it in the greeting pill.
-  void _detectLocation(AppState state) {
+  /// Reads the real device location, reverse-geocodes it, saves it as the
+  /// last location and shows any permission or signal problem inline.
+  Future<void> _detectLocation(AppState state) async {
     if (_locating) return;
-    setState(() => _locating = true);
-    _detectTimer?.cancel();
-    _detectTimer = Timer(const Duration(milliseconds: 600), () {
-      if (!mounted) return;
-      final spot = state.detectPresentLocation();
-      setState(() => _locating = false);
-      final messenger = ScaffoldMessenger.of(context);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: kInkDark,
-            elevation: 0,
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, kBottomNavHeight),
-            duration: const Duration(seconds: 2),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            content: Text(
-              'Present location set: ${spot.label}',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
+    setState(() {
+      _locating = true;
+      _locationError = null;
+    });
+    final lookup = await state.locatePresent();
+    if (!mounted) return;
+    switch (lookup) {
+      case LocationFound(:final location):
+        setState(() => _locating = false);
+        final messenger = ScaffoldMessenger.of(context);
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: kInkDark,
+              elevation: 0,
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, kBottomNavHeight),
+              duration: const Duration(seconds: 3),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              content: Text(
+                'Present location set: ${location.label} · ${location.zoneName}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
               ),
             ),
-          ),
-        );
-    });
+          );
+      case LocationError(:final message):
+        setState(() {
+          _locating = false;
+          _locationError = message;
+        });
+    }
   }
 
   @override
@@ -117,7 +126,7 @@ class _HomeScreenState extends State<HomeScreen>
                         v.dishes.any((d) => d.name.toLowerCase().contains(q))),
               )
               .toList();
-    final zone = state.lastUsedZoneName ?? 'Half Mile';
+    final zone = state.lastUsedZoneName ?? state.selectedCity;
 
     final cards = <Widget>[
       _entranceCard(
@@ -255,6 +264,11 @@ class _HomeScreenState extends State<HomeScreen>
             onTap: () => _detectLocation(state),
           ),
         ),
+        if (_locationError != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: LocationErrorNote(message: _locationError!),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
           child: _SearchField(
@@ -717,11 +731,13 @@ class _ActionBannerState extends State<_ActionBanner> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text(
-                              'Fast Delivery Across Limbe • Use Present Location',
+                            Text(
+                              widget.locating
+                                  ? 'Locating...'
+                                  : 'Fast Delivery Across Limbe • Use Present Location',
                               maxLines: 1,
                               softWrap: false,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 12.2,
                                 fontWeight: FontWeight.w700,
                                 color: kInkDark,

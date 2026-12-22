@@ -14,7 +14,7 @@ import 'common.dart';
 // Saturation 0.32 with a small brightness lift: turns the standard OSM tiles
 // into pale roads, soft green parks and muted water, close to the calm street
 // map style used by Uber Eats.
-const _mapTone = <double>[
+const kMapToneMatrix = <double>[
   0.4878, 0.5107, 0.0516, 0, 4,
   0.1518, 0.8467, 0.0516, 0, 4,
   0.1518, 0.5107, 0.3876, 0, 4,
@@ -133,7 +133,7 @@ double _meters(LatLng a, LatLng b) {
   return 2 * earth * math.asin(math.sqrt(h.clamp(0, 1)));
 }
 
-double _polylineMeters(List<LatLng> pts) {
+double polylineMeters(List<LatLng> pts) {
   var total = 0.0;
   for (var i = 0; i < pts.length - 1; i++) {
     total += _meters(pts[i], pts[i + 1]);
@@ -142,7 +142,7 @@ double _polylineMeters(List<LatLng> pts) {
 }
 
 /// A gentle curved line used when the routing service cannot be reached.
-List<LatLng> _fallbackRoute(LatLng a, LatLng b) {
+List<LatLng> fallbackRoute(LatLng a, LatLng b) {
   final dLat = b.latitude - a.latitude;
   final dLng = b.longitude - a.longitude;
   final ctrl = LatLng(
@@ -209,17 +209,80 @@ LatLng _pointAt(List<LatLng> pts, double t) {
   return pts.first;
 }
 
+/// Projects a live GPS point onto the route. Returns the closest point on the
+/// route and how far along the route it sits, 0 (pickup) to 1 (drop-off).
+({LatLng point, double progress}) _projectOnRoute(
+  List<LatLng> pts,
+  LatLng p,
+) {
+  if (pts.isEmpty) return (point: p, progress: 0);
+  if (pts.length == 1) return (point: pts.first, progress: 0);
+  const latScale = 111320.0;
+  final lngScale = latScale * math.cos(p.latitude * math.pi / 180);
+  final segs = <double>[];
+  var total = 0.0;
+  for (var i = 0; i < pts.length - 1; i++) {
+    final d = _meters(pts[i], pts[i + 1]);
+    segs.add(d);
+    total += d;
+  }
+  var bestDist = double.infinity;
+  var bestPoint = pts.first;
+  var bestAlong = 0.0;
+  var acc = 0.0;
+  for (var i = 0; i < pts.length - 1; i++) {
+    final ax = (pts[i].longitude - p.longitude) * lngScale;
+    final ay = (pts[i].latitude - p.latitude) * latScale;
+    final bx = (pts[i + 1].longitude - p.longitude) * lngScale;
+    final by = (pts[i + 1].latitude - p.latitude) * latScale;
+    final dx = bx - ax;
+    final dy = by - ay;
+    final len2 = dx * dx + dy * dy;
+    final f = len2 <= 0
+        ? 0.0
+        : ((-ax * dx - ay * dy) / len2).clamp(0.0, 1.0);
+    final px = ax + dx * f;
+    final py = ay + dy * f;
+    final dist = math.sqrt(px * px + py * py);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestPoint = LatLng(
+        pts[i].latitude + (pts[i + 1].latitude - pts[i].latitude) * f,
+        pts[i].longitude + (pts[i + 1].longitude - pts[i].longitude) * f,
+      );
+      bestAlong = acc + segs[i] * f;
+    }
+    acc += segs[i];
+  }
+  final progress = total <= 0 ? 0.0 : (bestAlong / total).clamp(0.0, 1.0);
+  return (point: bestPoint, progress: progress);
+}
+
+/// The rider's real GPS point for this order, when one has been sent and the
+/// delivery is on the way. Null means use the time-based fallback.
+LatLng? _orderGpsPoint(OrderModel o) {
+  final lat = o.riderLat;
+  final lng = o.riderLng;
+  if (lat == null || lng == null) return null;
+  if (o.isCancelled || o.isDelivered || o.status != OrderStatus.enRoute) {
+    return null;
+  }
+  if (lat.isNaN || lng.isNaN || lat.abs() > 90 || lng.abs() > 180) return null;
+  if (lat == 0 && lng == 0) return null;
+  return LatLng(lat, lng);
+}
+
 // ---- Road route (OSRM) ----------------------------------------------------
 
-class _RoadRoute {
-  const _RoadRoute(this.points, this.meters);
+class RoadRoute {
+  const RoadRoute(this.points, this.meters);
   final List<LatLng> points;
   final double meters;
 }
 
-final Map<String, _RoadRoute> _routeCache = {};
+final Map<String, RoadRoute> _routeCache = {};
 
-Future<_RoadRoute?> _fetchRoadRoute(LatLng from, LatLng to) async {
+Future<RoadRoute?> fetchRoadRoute(LatLng from, LatLng to) async {
   final key =
       '${from.latitude.toStringAsFixed(5)},${from.longitude.toStringAsFixed(5)}'
       ';${to.latitude.toStringAsFixed(5)},${to.longitude.toStringAsFixed(5)}';
@@ -253,9 +316,9 @@ Future<_RoadRoute?> _fetchRoadRoute(LatLng from, LatLng to) async {
     }
     if (pts.length < 2) return null;
     final dist = first['distance'];
-    final info = _RoadRoute(
+    final info = RoadRoute(
       pts,
-      dist is num ? dist.toDouble() : _polylineMeters(pts),
+      dist is num ? dist.toDouble() : polylineMeters(pts),
     );
     _routeCache[key] = info;
     return info;
@@ -266,9 +329,10 @@ Future<_RoadRoute?> _fetchRoadRoute(LatLng from, LatLng to) async {
 
 // ---- Tracking map widget --------------------------------------------------
 
-/// Real street map for the tracking screen: OpenStreetMap-based CARTO tiles,
-/// the driving route from OSRM, pickup and drop-off pins, and a courier badge
-/// that moves along the route while the order is on the way.
+/// Real street map for the tracking screen: OpenStreetMap tiles, the driving
+/// route from OSRM, pickup and drop-off pins, and a courier badge. While the
+/// order is on the way the badge follows the rider's live GPS point; without
+/// GPS it moves along the route by time and status as a fallback.
 class TrackingMap extends StatefulWidget {
   const TrackingMap({
     super.key,
@@ -299,11 +363,22 @@ class _TrackingMapState extends State<TrackingMap> {
   bool _loadingRoute = true;
   Timer? _ticker;
 
+  // Live GPS marker, eased from the old point to each new fix.
+  LatLng? _gpsTarget;
+  LatLng? _gpsFrom;
+  DateTime _gpsStarted = DateTime.fromMillisecondsSinceEpoch(0);
+
   @override
   void initState() {
     super.initState();
     _prepareRoute();
     _syncTicker();
+    final gps = _orderGpsPoint(widget.order);
+    if (gps != null) {
+      _gpsTarget = gps;
+      _gpsFrom = gps;
+      _gpsStarted = DateTime.now();
+    }
   }
 
   @override
@@ -311,6 +386,43 @@ class _TrackingMapState extends State<TrackingMap> {
     super.didUpdateWidget(oldWidget);
     _prepareRoute();
     _syncTicker();
+    _syncGps();
+  }
+
+  void _syncGps() {
+    final target = _orderGpsPoint(widget.order);
+    if (target == null) {
+      _gpsTarget = null;
+      _gpsFrom = null;
+      return;
+    }
+    if (_gpsTarget == null) {
+      _gpsTarget = target;
+      _gpsFrom = target;
+      _gpsStarted = DateTime.now();
+      return;
+    }
+    if (target == _gpsTarget) return;
+    final now = DateTime.now();
+    _gpsFrom = _gpsShownAt(now) ?? target;
+    _gpsTarget = target;
+    _gpsStarted = now;
+  }
+
+  LatLng? _gpsShownAt(DateTime now) {
+    final target = _gpsTarget;
+    if (target == null) return null;
+    final from = _gpsFrom ?? target;
+    final t =
+        ((now.millisecondsSinceEpoch - _gpsStarted.millisecondsSinceEpoch) /
+                1400)
+            .clamp(0.0, 1.0);
+    if (t >= 1) return target;
+    final e = 1 - (1 - t) * (1 - t);
+    return LatLng(
+      from.latitude + (target.latitude - from.latitude) * e,
+      from.longitude + (target.longitude - from.longitude) * e,
+    );
   }
 
   @override
@@ -343,11 +455,11 @@ class _TrackingMapState extends State<TrackingMap> {
     _routeKey = key;
     final from = limbePickupPoint(o.pickup);
     final to = limbeZonePoint(o.zoneId, zoneName: widget.zoneName);
-    final fallback = _fallbackRoute(from, to);
+    final fallback = fallbackRoute(from, to);
     _route = fallback;
-    _meters = _polylineMeters(fallback);
+    _meters = polylineMeters(fallback);
     _loadingRoute = true;
-    _fetchRoadRoute(from, to).then((info) {
+    fetchRoadRoute(from, to).then((info) {
       if (!mounted || key != _routeKey) return;
       setState(() {
         _loadingRoute = false;
@@ -407,11 +519,29 @@ class _TrackingMapState extends State<TrackingMap> {
     final cancelled = o.isCancelled;
     final delivered = o.isDelivered && !cancelled;
     final live = widget.live && !delivered && !cancelled;
-    final progress = _progressFor(o, DateTime.now());
+    final now = DateTime.now();
+    final gpsPoint = _gpsShownAt(now);
+    final usingGps = gpsPoint != null && !delivered && !cancelled;
     final route = _route;
     final pickupPoint = route.first;
     final dropPoint = route.last;
-    final courierPoint = delivered ? dropPoint : _pointAt(route, progress);
+    final double progress;
+    final LatLng courierPoint;
+    if (delivered) {
+      progress = 1;
+      courierPoint = dropPoint;
+    } else if (cancelled) {
+      progress = 0;
+      courierPoint = pickupPoint;
+    } else if (usingGps) {
+      // Real rider position: place the badge at the GPS point and split the
+      // route where the rider is.
+      progress = _projectOnRoute(route, gpsPoint).progress;
+      courierPoint = gpsPoint;
+    } else {
+      progress = _progressFor(o, now);
+      courierPoint = _pointAt(route, progress);
+    }
     final split = _splitRoute(route, progress);
     final pickupName = o.pickup.split(',').first.trim();
     final distanceLabel = cancelled
@@ -419,7 +549,7 @@ class _TrackingMapState extends State<TrackingMap> {
         : delivered
         ? 'Arrived'
         : o.status == OrderStatus.enRoute
-        ? '${_fmtMeters(_polylineMeters(split.remaining))} left'
+        ? '${_fmtMeters(polylineMeters(split.remaining))} left'
         : '${_fmtMeters(_meters)} route';
 
     final polylines = <Polyline>[
@@ -511,7 +641,7 @@ class _TrackingMapState extends State<TrackingMap> {
                       // Soften the standard OSM colours towards the calm,
                       // pale street map look of the Uber Eats tracking map.
                       tileBuilder: (context, tileWidget, tile) => ColorFiltered(
-                        colorFilter: const ColorFilter.matrix(_mapTone),
+                        colorFilter: const ColorFilter.matrix(kMapToneMatrix),
                         child: tileWidget,
                       ),
                     ),
@@ -572,7 +702,7 @@ class _TrackingMapState extends State<TrackingMap> {
                       ],
                       Text(
                         live
-                            ? 'Live tracking'
+                            ? (usingGps ? 'Live GPS' : 'Live tracking')
                             : delivered
                             ? 'Delivered'
                             : 'Route',

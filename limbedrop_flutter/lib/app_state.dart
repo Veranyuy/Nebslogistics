@@ -6,11 +6,24 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthState;
 
 import 'config.dart';
 import 'data.dart';
+import 'services/current_location.dart';
 import 'services/supabase_service.dart';
 
 const _kLastLocationKey = 'nebs_last_location_label';
 const _kLastZoneKey = 'nebs_last_zone_name';
+const _kLastLatKey = 'nebs_last_location_lat';
+const _kLastLngKey = 'nebs_last_location_lng';
 const _kMyOrdersKey = 'nebs_my_order_codes';
+
+/// Old demo spots that must never come back as a saved location.
+const _oldDemoLocations = <String>{
+  'Mile 4 — Behind Presbyterian Church',
+  'Mile 4, behind Presbyterian Church',
+  'Down Beach — Near Lighthouse',
+  'Bota — Near Hospital Junction',
+  'Mile 2 — Near Total Station',
+  'Half Mile — Near Market Junction',
+};
 
 /// The state controller for all six screens.
 ///
@@ -47,11 +60,20 @@ class AppState extends ChangeNotifier {
     }
     final savedLabel = _prefs?.getString(_kLastLocationKey);
     final savedZone = _prefs?.getString(_kLastZoneKey);
+    final savedLat = _prefs?.getDouble(_kLastLatKey);
+    final savedLng = _prefs?.getDouble(_kLastLngKey);
     if (savedLabel != null && savedLabel.isNotEmpty) {
-      _lastUsedLocationLabel = savedLabel;
-    }
-    if (savedZone != null && savedZone.isNotEmpty) {
-      _lastUsedZoneName = savedZone;
+      if (_oldDemoLocations.contains(savedLabel)) {
+        // Drop old hardcoded demo spots from earlier versions.
+        _clearSavedLocation();
+      } else {
+        _lastUsedLocationLabel = savedLabel;
+        if (savedZone != null && savedZone.isNotEmpty) {
+          _lastUsedZoneName = savedZone;
+        }
+        _lastUsedLat = savedLat;
+        _lastUsedLng = savedLng;
+      }
     }
     final savedOrders = _prefs?.getStringList(_kMyOrdersKey);
     if (savedOrders != null && savedOrders.isNotEmpty) {
@@ -326,31 +348,81 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- Location ---------------------------------------------------------
-  String? _lastUsedLocationLabel = defaultLastUsedLocationLabel;
+  String? _lastUsedLocationLabel;
   String? get lastUsedLocationLabel => _lastUsedLocationLabel;
-  String? _lastUsedZoneName = defaultLastUsedZoneName;
+  String? _lastUsedZoneName;
   String? get lastUsedZoneName => _lastUsedZoneName;
+  double? _lastUsedLat;
+  double? _lastUsedLng;
 
-  void rememberLocation(String label, String zoneName) {
-    _lastUsedLocationLabel = label;
-    _lastUsedZoneName = zoneName;
-    _persistLocation();
-    notifyListeners();
+  /// Zone id for a saved zone name, or null when the name is unknown.
+  String? zoneIdForName(String? name) {
+    if (name == null) return null;
+    for (final z in zones) {
+      if (z.name == name) return z.id;
+    }
+    return null;
+  }
+
+  /// Reads the real device position, reverse-geocodes it and saves it as the
+  /// user's last location. A failure is returned, never saved.
+  Future<LocationLookup> locatePresent() async {
+    final result = await lookupPresentLocation(
+      cityName: selectedCity,
+      zones: zones,
+    );
+    if (result is LocationFound) {
+      final spot = result.location;
+      _lastUsedLocationLabel = spot.label;
+      _lastUsedZoneName = spot.zoneName;
+      _lastUsedLat = spot.latitude;
+      _lastUsedLng = spot.longitude;
+      _persistLocation();
+      notifyListeners();
+    }
+    return result;
   }
 
   void _persistLocation() {
-    _prefs?.setString(_kLastLocationKey, _lastUsedLocationLabel ?? '');
-    _prefs?.setString(_kLastZoneKey, _lastUsedZoneName ?? '');
+    final p = _prefs;
+    if (p == null) return;
+    p.setString(_kLastLocationKey, _lastUsedLocationLabel ?? '');
+    p.setString(_kLastZoneKey, _lastUsedZoneName ?? '');
+    final lat = _lastUsedLat;
+    final lng = _lastUsedLng;
+    if (lat != null && lng != null) {
+      p.setDouble(_kLastLatKey, lat);
+      p.setDouble(_kLastLngKey, lng);
+    } else {
+      p.remove(_kLastLatKey);
+      p.remove(_kLastLngKey);
+    }
   }
 
-  int _presentSpotSeq = 0;
+  /// Clears the saved location and its persisted values.
+  void _clearSavedLocation() {
+    _lastUsedLocationLabel = null;
+    _lastUsedZoneName = null;
+    _lastUsedLat = null;
+    _lastUsedLng = null;
+    _prefs?.remove(_kLastLocationKey);
+    _prefs?.remove(_kLastZoneKey);
+    _prefs?.remove(_kLastLatKey);
+    _prefs?.remove(_kLastLngKey);
+  }
 
-  /// Picks the next realistic Limbe spot, saves it as the last used location
-  /// and returns it.
-  PresentSpot detectPresentLocation() {
-    final spot = presentSpots[_presentSpotSeq++ % presentSpots.length];
-    rememberLocation(spot.label, spot.zoneName);
-    return spot;
+  /// Keeps the last typed landmark and zone, and drops stale coordinates when
+  /// the landmark is now a different manual entry.
+  void _rememberOrderLocation(String landmark, Zone zone) {
+    if (landmark.isEmpty) return;
+    final same = landmark == _lastUsedLocationLabel;
+    _lastUsedLocationLabel = landmark;
+    _lastUsedZoneName = zone.name;
+    if (!same) {
+      _lastUsedLat = null;
+      _lastUsedLng = null;
+    }
+    _persistLocation();
   }
 
   // ---- Orders -----------------------------------------------------------
@@ -692,11 +764,7 @@ class AppState extends ChangeNotifier {
       _trackedId = order.id;
       _draft = null;
       _screen = AppScreen.order;
-      if (landmark.isNotEmpty) {
-        _lastUsedLocationLabel = landmark;
-        _lastUsedZoneName = zone.name;
-        _persistLocation();
-      }
+      _rememberOrderLocation(landmark, zone);
       notifyListeners();
       return true;
     }
@@ -744,11 +812,7 @@ class AppState extends ChangeNotifier {
       _lastDeliveredId = null;
       _draft = null;
       _screen = AppScreen.order;
-      if (landmark.isNotEmpty) {
-        _lastUsedLocationLabel = landmark;
-        _lastUsedZoneName = zone.name;
-        _persistLocation();
-      }
+      _rememberOrderLocation(landmark, zone);
       _subscribeTracked(order.id);
       notifyListeners();
       return true;
@@ -853,6 +917,52 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       _lastError = 'Could not cancel the order.';
       notifyListeners();
+    }
+  }
+
+  /// Sends the rider console's live GPS point for an order that is on the way.
+  /// Returns true when the point was saved for the customer tracking screen.
+  Future<bool> sendRiderLocation(String id, double lat, double lng) async {
+    if (lat.isNaN || lng.isNaN || lat.abs() > 90 || lng.abs() > 180) {
+      return false;
+    }
+    if (lat == 0 && lng == 0) return false;
+    final now = DateTime.now();
+    final nowMs = now.millisecondsSinceEpoch;
+    if (!liveMode) {
+      final i = _localActive.indexWhere((o) => o.id == id);
+      if (i < 0) return false;
+      final order = _localActive[i];
+      if (!order.isLive || order.status != OrderStatus.enRoute) return false;
+      _localActive[i] = order.copyWith(
+        riderLat: lat,
+        riderLng: lng,
+        riderLocationAt: nowMs,
+      );
+      notifyListeners();
+      return true;
+    }
+    final svc = _service!;
+    final order = _orderByCode(id) ?? _orderById(id);
+    if (order == null ||
+        !order.isLive ||
+        order.status != OrderStatus.enRoute ||
+        order.dbId.isEmpty) {
+      return false;
+    }
+    try {
+      await svc.updateRiderLocation(order.dbId, lat, lng, now);
+      _orders[order.dbId] = order.copyWith(
+        riderLat: lat,
+        riderLng: lng,
+        riderLocationAt: nowMs,
+      );
+      notifyListeners();
+      return true;
+    } catch (_) {
+      _lastError = 'Could not send the live location.';
+      notifyListeners();
+      return false;
     }
   }
 
@@ -1040,10 +1150,7 @@ class AppState extends ChangeNotifier {
     _lastDeliveredId = null;
     _riderTab = 0;
     _demoSeq = 0;
-    _presentSpotSeq = 0;
-    _lastUsedLocationLabel = defaultLastUsedLocationLabel;
-    _lastUsedZoneName = defaultLastUsedZoneName;
-    _persistLocation();
+    _clearSavedLocation();
     _vendorId = 'half-mile';
     _screen = AppScreen.home;
     if (liveMode) {
@@ -1286,6 +1393,9 @@ class AppState extends ChangeNotifier {
           : orderStatusFromDb(rawStatus),
       rider: riderName,
       riderId: riderId,
+      riderLat: (row['rider_lat'] as num?)?.toDouble(),
+      riderLng: (row['rider_lng'] as num?)?.toDouble(),
+      riderLocationAt: _ts(row['rider_location_at']),
       delayed: delay != null && delay.trim().isNotEmpty,
       delayNote: delay,
       landmark: row['dropoff_landmark'] as String?,

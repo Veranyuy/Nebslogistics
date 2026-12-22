@@ -1,0 +1,721 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../data.dart';
+import '../theme.dart';
+import 'common.dart';
+import 'tracking_map.dart';
+
+/// Opens the full route sheet for one active rider task: real map, pickup and
+/// drop-off details, and a Google Maps navigation link to the drop-off.
+Future<void> showRiderRouteSheet(
+  BuildContext context, {
+  required OrderModel order,
+  required String zoneName,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: kSurface,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+  ),
+  builder: (_) => _RiderRouteSheet(order: order, zoneName: zoneName),
+);
+
+/// A small street map for a rider task. It shows the pickup, the drop-off,
+/// the road route between them, and the rider's live GPS point when known.
+class TaskRouteMap extends StatefulWidget {
+  const TaskRouteMap({
+    super.key,
+    required this.order,
+    required this.zoneName,
+    this.height = 140,
+    this.borderRadius = 14,
+    this.showLabels = false,
+    this.interactive = false,
+    this.onTap,
+  });
+
+  final OrderModel order;
+  final String zoneName;
+  final double height;
+  final double borderRadius;
+  final bool showLabels;
+  final bool interactive;
+  final VoidCallback? onTap;
+
+  @override
+  State<TaskRouteMap> createState() => _TaskRouteMapState();
+}
+
+class _TaskRouteMapState extends State<TaskRouteMap> {
+  final MapController _map = MapController();
+  List<LatLng> _route = const [];
+  double _meters = 0;
+  String _routeKey = '';
+  bool _loadingRoute = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareRoute();
+  }
+
+  @override
+  void didUpdateWidget(covariant TaskRouteMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _prepareRoute();
+  }
+
+  @override
+  void dispose() {
+    _map.dispose();
+    super.dispose();
+  }
+
+  void _prepareRoute() {
+    final o = widget.order;
+    final key = '${o.pickup}|${o.zoneId}|${widget.zoneName}';
+    if (key == _routeKey) return;
+    _routeKey = key;
+    final from = limbePickupPoint(o.pickup);
+    final to = limbeZonePoint(o.zoneId, zoneName: widget.zoneName);
+    final fallback = fallbackRoute(from, to);
+    _route = fallback;
+    _meters = polylineMeters(fallback);
+    _loadingRoute = true;
+    fetchRoadRoute(from, to).then((info) {
+      if (!mounted || key != _routeKey) return;
+      setState(() {
+        _loadingRoute = false;
+        if (info != null) {
+          _route = info.points;
+          _meters = info.meters;
+        }
+      });
+      if (info != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          try {
+            _map.fitCamera(_fitFor(_route));
+          } catch (_) {
+            // The map may not be attached for a frame; the first fit is close.
+          }
+        });
+      }
+    });
+  }
+
+  CameraFit _fitFor(List<LatLng> route) => CameraFit.coordinates(
+    coordinates: route,
+    padding: widget.showLabels
+        ? const EdgeInsets.fromLTRB(44, 32, 44, 54)
+        : const EdgeInsets.fromLTRB(24, 24, 24, 30),
+    maxZoom: widget.showLabels ? 16.2 : 15.6,
+  );
+
+  LatLng? get _riderPoint {
+    final o = widget.order;
+    final lat = o.riderLat;
+    final lng = o.riderLng;
+    if (lat == null || lng == null) return null;
+    if (o.isCancelled || o.isDelivered) return null;
+    if (lat.isNaN || lng.isNaN || lat.abs() > 90 || lng.abs() > 180) return null;
+    if (lat == 0 && lng == 0) return null;
+    return LatLng(lat, lng);
+  }
+
+  String _fmtMeters(double meters) {
+    if (meters <= 0) return '0 m';
+    if (meters < 1000) return '${meters.round()} m';
+    return '${(meters / 1000).toStringAsFixed(1)} km';
+  }
+
+  String _etaLabel(double meters) {
+    final mins = (meters / 1000 / 22 * 60).clamp(1, 999).round();
+    return '$mins min';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final o = widget.order;
+    final route = _route.isEmpty
+        ? [
+            limbePickupPoint(o.pickup),
+            limbeZonePoint(o.zoneId, zoneName: widget.zoneName),
+          ]
+        : _route;
+    final pickupPoint = route.first;
+    final dropPoint = route.last;
+    final riderPoint = _riderPoint;
+    final pickupName = o.pickup.split(',').first.trim();
+    final compact = !widget.showLabels;
+
+    final markers = <Marker>[
+      Marker(
+        point: dropPoint,
+        width: widget.showLabels ? 150 : 38,
+        height: widget.showLabels ? 92 : 38,
+        alignment: Alignment.center,
+        child: _pin(
+          icon: Icons.home_rounded,
+          label: widget.zoneName,
+          filled: true,
+          compact: compact,
+        ),
+      ),
+      Marker(
+        point: pickupPoint,
+        width: widget.showLabels ? 150 : 38,
+        height: widget.showLabels ? 92 : 38,
+        alignment: Alignment.center,
+        child: _pin(
+          icon: o.kind == OrderKind.gas
+              ? Icons.local_gas_station_rounded
+              : o.kind == OrderKind.groceries
+              ? Icons.storefront_rounded
+              : o.kind == OrderKind.parcel
+              ? Icons.inventory_2_rounded
+              : Icons.restaurant_rounded,
+          label: pickupName,
+          filled: false,
+          compact: compact,
+        ),
+      ),
+      if (riderPoint != null)
+        Marker(
+          point: riderPoint,
+          width: 42,
+          height: 42,
+          alignment: Alignment.center,
+          child: const _RiderDot(),
+        ),
+    ];
+
+    final map = ClipRRect(
+      borderRadius: BorderRadius.circular(widget.borderRadius),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          FlutterMap(
+            mapController: _map,
+            options: MapOptions(
+              initialCameraFit: _fitFor(route),
+              backgroundColor: const Color(0xFFEDF2EE),
+              interactionOptions: InteractionOptions(
+                flags: widget.interactive
+                    ? InteractiveFlag.all & ~InteractiveFlag.rotate
+                    : InteractiveFlag.none,
+              ),
+              minZoom: 10,
+              maxZoom: 18,
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'cm.nebst.app',
+                tileDisplay: const TileDisplay.fadeIn(
+                  duration: Duration(milliseconds: 180),
+                ),
+                tileBuilder: (context, tileWidget, tile) => ColorFiltered(
+                  colorFilter: const ColorFilter.matrix(kMapToneMatrix),
+                  child: tileWidget,
+                ),
+              ),
+              PolylineLayer(
+                polylines: [
+                  Polyline(points: route, strokeWidth: 8, color: Colors.white),
+                  Polyline(
+                    points: route,
+                    strokeWidth: 4.5,
+                    color: kInkDark,
+                  ),
+                ],
+              ),
+              MarkerLayer(markers: markers),
+            ],
+          ),
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    kBrand.withValues(alpha: 0.05),
+                    Colors.white.withValues(alpha: 0.0),
+                    kBrand.withValues(alpha: 0.03),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Route distance and rough ride time.
+          Positioned(
+            left: 8,
+            bottom: 8,
+            child: _MapChip(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_loadingRoute)
+                    const SizedBox(
+                      width: 9,
+                      height: 9,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.5,
+                        color: kBrand,
+                      ),
+                    )
+                  else
+                    const Icon(
+                      Icons.route_rounded,
+                      size: 11,
+                      color: kGreenDeep,
+                    ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${_fmtMeters(_meters)} · ${_etaLabel(_meters)}',
+                    style: const TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: kInkDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (widget.onTap != null)
+            Positioned(
+              top: 8,
+              right: 8,
+              child: _MapChip(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.open_in_full_rounded, size: 10, color: kGreenDeep),
+                    SizedBox(width: 4),
+                    Text(
+                      'View route',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        color: kGreenDeep,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          // Map credit.
+          Positioned(
+            right: 6,
+            bottom: 7,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.82),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                '© OpenStreetMap contributors',
+                style: TextStyle(
+                  fontSize: 6.8,
+                  fontWeight: FontWeight.w600,
+                  color: kMuted,
+                ),
+              ),
+            ),
+          ),
+          // Tap layer for the compact preview. The map itself takes pointer
+          // events, so this layer catches the tap and opens the route sheet.
+          if (widget.onTap != null)
+            Positioned.fill(
+              child: Semantics(
+                button: true,
+                label: 'Open route map to ${widget.zoneName}',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onTap,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    return SizedBox(height: widget.height, child: map);
+  }
+
+  Widget _pin({
+    required IconData icon,
+    required String label,
+    required bool filled,
+    required bool compact,
+  }) {
+    final circle = Container(
+      width: compact ? 28 : 34,
+      height: compact ? 28 : 34,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: filled ? kGreen : kSurface,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: filled ? Colors.white : kInkDark,
+          width: filled ? 2.2 : 1.4,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: kInkDark.withValues(alpha: 0.18),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Icon(
+        icon,
+        size: compact ? 14 : 16,
+        color: filled ? Colors.white : kInkDark,
+      ),
+    );
+    if (compact) {
+      return Align(
+        alignment: Alignment.center,
+        child: Transform.translate(offset: const Offset(0, 8), child: circle),
+      );
+    }
+    return Align(
+      alignment: Alignment.center,
+      child: Transform.translate(
+        offset: const Offset(0, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            circle,
+            const SizedBox(height: 3),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.95),
+                borderRadius: BorderRadius.circular(9),
+                boxShadow: [
+                  BoxShadow(
+                    color: kInkDark.withValues(alpha: 0.10),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 96),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 8.8,
+                    fontWeight: FontWeight.w800,
+                    color: kInkDark,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Emerald two-wheeler dot for the rider's live GPS point.
+class _RiderDot extends StatelessWidget {
+  const _RiderDot();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: kGreen,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: kBrand.withValues(alpha: 0.35),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: const Icon(
+        Icons.two_wheeler_rounded,
+        size: 13,
+        color: Colors.white,
+      ),
+    ),
+  );
+}
+
+class _MapChip extends StatelessWidget {
+  const _MapChip({required this.child, required this.padding});
+  final Widget child;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: padding,
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.95),
+      borderRadius: BorderRadius.circular(14),
+      boxShadow: [
+        BoxShadow(
+          color: kInkDark.withValues(alpha: 0.08),
+          blurRadius: 6,
+          offset: const Offset(0, 2),
+        ),
+      ],
+    ),
+    child: child,
+  );
+}
+
+class _RiderRouteSheet extends StatelessWidget {
+  const _RiderRouteSheet({required this.order, required this.zoneName});
+  final OrderModel order;
+  final String zoneName;
+
+  Future<void> _openGoogleMaps(BuildContext context) async {
+    final dest = limbeZonePoint(order.zoneId, zoneName: zoneName);
+    final url = Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'destination':
+          '${dest.latitude.toStringAsFixed(6)},${dest.longitude.toStringAsFixed(6)}',
+      'travelmode': 'driving',
+      'dir_action': 'navigate',
+    });
+    try {
+      final ok = await launchUrl(url, mode: LaunchMode.externalApplication);
+      if (!ok && context.mounted) _showLinkProblem(context);
+    } catch (_) {
+      if (context.mounted) _showLinkProblem(context);
+    }
+  }
+
+  void _showLinkProblem(BuildContext context) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text(
+            'Could not open Google Maps on this device.',
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+            ),
+          ),
+          backgroundColor: kGreenDeep,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final maxH = MediaQuery.sizeOf(context).height * 0.9;
+    final dropPoint = limbeZonePoint(order.zoneId, zoneName: zoneName);
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxH),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD8E0E8),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Drop-off route',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: kInkDark,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$zoneName · #${order.id}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: kSmall,
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Close route map',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 20,
+                    color: kInkDark,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, 6, 20, 16 + bottomInset),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TaskRouteMap(
+                    order: order,
+                    zoneName: zoneName,
+                    height: 300,
+                    borderRadius: 18,
+                    showLabels: true,
+                    interactive: true,
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: kSurface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: kLine),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _StopRow(
+                          icon: order.kind == OrderKind.gas
+                              ? Icons.local_gas_station_rounded
+                              : order.kind == OrderKind.groceries
+                              ? Icons.storefront_rounded
+                              : order.kind == OrderKind.parcel
+                              ? Icons.inventory_2_rounded
+                              : Icons.restaurant_rounded,
+                          color: kInkDark,
+                          background: kCard,
+                          label: 'PICKUP',
+                          title: order.pickup,
+                          detail: 'Limbe · pick up the order here',
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Container(height: 1, color: kLine),
+                        ),
+                        _StopRow(
+                          icon: Icons.home_rounded,
+                          color: kGreenDeep,
+                          background: kGreenSoft,
+                          label: 'DROP-OFF',
+                          title: zoneName,
+                          detail: (order.landmark ?? '').trim().isNotEmpty
+                              ? order.landmark!.trim()
+                              : 'Limbe · ${dropPoint.latitude.toStringAsFixed(4)}, ${dropPoint.longitude.toStringAsFixed(4)}',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  PrimaryButton(
+                    label: 'Open route in Google Maps',
+                    icon: Icons.navigation_rounded,
+                    onTap: () => _openGoogleMaps(context),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StopRow extends StatelessWidget {
+  const _StopRow({
+    required this.icon,
+    required this.color,
+    required this.background,
+    required this.label,
+    required this.title,
+    this.detail,
+  });
+  final IconData icon;
+  final Color color;
+  final Color background;
+  final String label;
+  final String title;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Container(
+        width: 34,
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+        child: Icon(icon, size: 16, color: color),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: kCaps),
+            const SizedBox(height: 2),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: kInk,
+                height: 1.3,
+              ),
+            ),
+            if (detail != null && detail!.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(detail!, style: kSmall),
+            ],
+          ],
+        ),
+      ),
+    ],
+  );
+}

@@ -1,9 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../services/current_location.dart';
 import '../theme.dart';
 import 'common.dart';
 
@@ -22,12 +21,21 @@ Future<void> showCheckoutSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) => CheckoutSheet(
-      draft: draft,
-      initialZoneId: zoneId ?? 'mile-4',
-      initialLandmark: landmark,
-      initialPhone: phone,
-    ),
+    builder: (sheetContext) {
+      final state = AppScope.of(sheetContext);
+      final typed = landmark?.trim() ?? '';
+      return CheckoutSheet(
+        draft: draft,
+        initialZoneId:
+            zoneId ??
+            state.zoneIdForName(state.lastUsedZoneName) ??
+            state.defaultZoneId,
+        initialLandmark: typed.isNotEmpty
+            ? typed
+            : state.lastUsedLocationLabel,
+        initialPhone: phone,
+      );
+    },
   );
 }
 
@@ -52,7 +60,7 @@ class CheckoutSheet extends StatefulWidget {
 class _CheckoutSheetState extends State<CheckoutSheet> {
   late String _zoneId = widget.initialZoneId;
   late final _landmark = TextEditingController(
-    text: widget.initialLandmark ?? 'Mile 4, behind Presbyterian Church',
+    text: widget.initialLandmark ?? '',
   );
   late final _phone = TextEditingController(
     text: widget.initialPhone ?? '+237 675 22 11 00',
@@ -61,50 +69,51 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   bool _detecting = false;
   bool _placing = false;
   String? _placeError;
-  Timer? _detectTimer;
+  String? _locationError;
 
   static const _payments = [Payment.cash, Payment.mtn, Payment.orange];
 
   @override
   void dispose() {
-    _detectTimer?.cancel();
     _landmark.dispose();
     _phone.dispose();
     super.dispose();
   }
 
-  String? _zoneIdForName(AppState state, String? name) {
-    if (name == null) return null;
-    for (final z in state.zones) {
-      if (z.name == name) return z.id;
-    }
-    return null;
-  }
-
   void _useLastLocation(AppState state) {
     final label = state.lastUsedLocationLabel;
     if (label == null) return;
-    _detectTimer?.cancel();
     setState(() {
       _detecting = false;
+      _locationError = null;
       _landmark.text = label;
-      _zoneId = _zoneIdForName(state, state.lastUsedZoneName) ?? _zoneId;
+      _zoneId = state.zoneIdForName(state.lastUsedZoneName) ?? _zoneId;
     });
   }
 
-  void _usePresentLocation(AppState state) {
+  /// Reads the real device location, fills the DELIVER TO field with the
+  /// fetched address (or coordinates) and picks the nearest zone.
+  Future<void> _usePresentLocation(AppState state) async {
     if (_detecting) return;
-    setState(() => _detecting = true);
-    _detectTimer?.cancel();
-    _detectTimer = Timer(const Duration(milliseconds: 600), () {
-      if (!mounted) return;
-      final spot = state.detectPresentLocation();
-      setState(() {
-        _detecting = false;
-        _landmark.text = spot.label;
-        _zoneId = _zoneIdForName(state, spot.zoneName) ?? _zoneId;
-      });
+    setState(() {
+      _detecting = true;
+      _locationError = null;
     });
+    final lookup = await state.locatePresent();
+    if (!mounted) return;
+    switch (lookup) {
+      case LocationFound(:final location):
+        setState(() {
+          _detecting = false;
+          _landmark.text = location.label;
+          _zoneId = state.zoneIdForName(location.zoneName) ?? _zoneId;
+        });
+      case LocationError(:final message):
+        setState(() {
+          _detecting = false;
+          _locationError = message;
+        });
+    }
   }
 
   IconData _payIcon(Payment p) => switch (p) {
@@ -227,6 +236,14 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                           isDense: true,
                           border: InputBorder.none,
                           contentPadding: EdgeInsets.zero,
+                          hintText:
+                              'Enter your landmark or use present location',
+                          hintMaxLines: 1,
+                          hintStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: kMuted,
+                          ),
                         ),
                       ),
                     ),
@@ -238,6 +255,10 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                 detecting: _detecting,
                 onTap: () => _usePresentLocation(state),
               ),
+              if (_locationError != null) ...[
+                const SizedBox(height: 8),
+                LocationErrorNote(message: _locationError!),
+              ],
               if (state.lastUsedLocationLabel != null) ...[
                 const SizedBox(height: 8),
                 _LastLocationCard(
@@ -601,9 +622,7 @@ class _PresentLocationButton extends StatelessWidget {
             const SizedBox(width: 8),
             Flexible(
               child: Text(
-                detecting
-                    ? 'Getting present location...'
-                    : 'Use Present Location',
+                detecting ? 'Locating...' : 'Use Present Location',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(

@@ -98,7 +98,7 @@ class _GasScreenState extends State<GasScreen> {
                     Expanded(
                       child: Text(
                         state.lastUsedLocationLabel ??
-                            'Mile 4, behind Presbyterian Church',
+                            'Use Present Location at checkout',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
