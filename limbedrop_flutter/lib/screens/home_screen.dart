@@ -8,6 +8,7 @@ import '../data.dart';
 import '../theme.dart';
 import '../widgets/city_sheet.dart';
 import '../widgets/common.dart';
+import '../widgets/item_sheet.dart';
 import '../widgets/presenter_demo.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -175,6 +176,8 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     ];
 
+    final featured = _featuredDishes(state);
+
     return ListView(
       padding: EdgeInsets.zero,
       children: [
@@ -261,6 +264,49 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
         Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: SizedBox(
+            height: 34,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              children: [
+                _HomeChip(
+                  label: 'All',
+                  icon: Icons.apps_rounded,
+                  active: true,
+                  onTap: () {},
+                ),
+                _HomeChip(
+                  label: 'Food',
+                  icon: Icons.restaurant_rounded,
+                  onTap: () => state.selectTab(AppScreen.vendor),
+                ),
+                _HomeChip(
+                  label: 'Market',
+                  icon: Icons.shopping_basket_rounded,
+                  onTap: () => state.openParcel(0),
+                ),
+                _HomeChip(
+                  label: 'Gas',
+                  icon: Icons.local_gas_station_rounded,
+                  onTap: () => state.open(AppScreen.gas),
+                ),
+                _HomeChip(
+                  label: 'Parcel',
+                  icon: Icons.inventory_2_rounded,
+                  onTap: () => state.openParcel(2),
+                ),
+                _HomeChip(
+                  label: 'Pharmacy',
+                  icon: Icons.medical_services_rounded,
+                  onTap: () => state.openParcel(1),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
           child: Column(
             children: [
@@ -280,6 +326,45 @@ class _HomeScreenState extends State<HomeScreen>
             ],
           ),
         ),
+        if (featured.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+            child: SectionHeader(
+              title: 'Featured items',
+              action: 'See all',
+              onAction: () => state.selectTab(AppScreen.vendor),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: SizedBox(
+              height: 196,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: featured.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (_, i) {
+                  final (vendor, dish) = featured[i];
+                  return _FeaturedItemCard(
+                    vendor: vendor,
+                    dish: dish,
+                    onTap: () => showItemSheet(context, vendor, dish),
+                    onAdd: () => state.addVendorLine(
+                      vendor,
+                      CartLine(
+                        id: '${vendor.id}-${dish.id}',
+                        name: dish.name,
+                        price: dish.price,
+                        qty: 1,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
           child: Row(
@@ -327,7 +412,12 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(0, 12, 0, kBottomNavHeight + 12),
+          padding: EdgeInsets.fromLTRB(
+            0,
+            12,
+            0,
+            kBottomNavHeight + (state.cartCount > 0 ? 104 : 12),
+          ),
           child: shops.isEmpty
               ? const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 20),
@@ -1061,6 +1151,196 @@ class _GlassChip extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Dishes from the Limbe partners, one per shop per round, for the
+/// "Featured items" carousel on the Home feed.
+List<(Vendor, Dish)> _featuredDishes(AppState state) {
+  final foodVendors = state.allVendors
+      .where((v) => v.category == 'food' && v.dishes.isNotEmpty)
+      .toList();
+  foodVendors.sort((a, b) {
+    final sa = a.isSpotlight ? 0 : 1;
+    final sb = b.isSpotlight ? 0 : 1;
+    if (sa != sb) return sa - sb;
+    return a.name.compareTo(b.name);
+  });
+  final featured = <(Vendor, Dish)>[];
+  for (var round = 0; featured.length < 10; round++) {
+    var added = false;
+    for (final v in foodVendors) {
+      if (round < v.dishes.length) {
+        featured.add((v, v.dishes[round]));
+        added = true;
+        if (featured.length >= 10) break;
+      }
+    }
+    if (!added) break;
+  }
+  return featured;
+}
+
+/// Uber Eats-style horizontal category chip on the Home feed.
+class _HomeChip extends StatelessWidget {
+  const _HomeChip({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.active = false,
+  });
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 7),
+    child: Material(
+      color: active ? kGreen : Colors.white.withValues(alpha: 0.82),
+      shape: StadiumBorder(
+        side: BorderSide(color: active ? kGreen : kLine),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 13, color: active ? Colors.white : kGreenDeep),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w700,
+                  color: active ? Colors.white : kInkDark,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Square dish card in the Home "Featured items" carousel.
+class _FeaturedItemCard extends StatelessWidget {
+  const _FeaturedItemCard({
+    required this.vendor,
+    required this.dish,
+    required this.onTap,
+    required this.onAdd,
+  });
+  final Vendor vendor;
+  final Dish dish;
+  final VoidCallback onTap;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 136,
+    child: Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        splashColor: kBrand.withValues(alpha: 0.08),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.asset(
+                    dish.img,
+                    width: 136,
+                    height: 104,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
+                  ),
+                ),
+                Positioned(
+                  right: 6,
+                  bottom: 6,
+                  child: _FeedAddButton(dishName: dish.name, onTap: onAdd),
+                ),
+              ],
+            ),
+            const SizedBox(height: 7),
+            SizedBox(
+              height: 30,
+              child: Text(
+                dish.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.8,
+                  fontWeight: FontWeight.w700,
+                  color: kInkDark,
+                  height: 1.25,
+                  letterSpacing: -0.1,
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              vendor.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 9.8,
+                fontWeight: FontWeight.w500,
+                color: kMuted,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              xaf(dish.price),
+              style: const TextStyle(
+                fontSize: 11.8,
+                fontWeight: FontWeight.w800,
+                color: kGreenDeep,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _FeedAddButton extends StatelessWidget {
+  const _FeedAddButton({required this.dishName, required this.onTap});
+  final String dishName;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Add $dishName to cart',
+    child: Material(
+      color: kGreen,
+      shape: const CircleBorder(
+        side: BorderSide(color: Colors.white, width: 2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        splashColor: Colors.white.withValues(alpha: 0.20),
+        child: const SizedBox(
+          width: 30,
+          height: 30,
+          child: Icon(Icons.add_rounded, size: 17, color: Colors.white),
         ),
       ),
     ),

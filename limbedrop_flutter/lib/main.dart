@@ -12,7 +12,7 @@ import 'screens/rider_screen.dart';
 import 'screens/vendor_screen.dart';
 import 'services/supabase_service.dart';
 import 'theme.dart';
-import 'widgets/checkout_sheet.dart';
+import 'widgets/cart_sheet.dart';
 import 'widgets/common.dart';
 import 'widgets/phone_frame.dart';
 import 'widgets/splash_screen.dart';
@@ -133,7 +133,9 @@ class AppShell extends StatelessWidget {
       return const _AppLoading();
     }
     final showCart =
-        (state.screen == AppScreen.vendor || state.screen == AppScreen.gas) &&
+        (state.screen == AppScreen.home ||
+            state.screen == AppScreen.vendor ||
+            state.screen == AppScreen.gas) &&
         state.cartCount > 0;
     final showNav =
         state.screen == AppScreen.home ||
@@ -156,11 +158,7 @@ class AppShell extends StatelessWidget {
               child: CartBar(
                 count: state.cartCount,
                 total: state.cartTotal,
-                onTap: () => showCheckoutSheet(
-                  context,
-                  state.draft!,
-                  zoneId: state.defaultZoneId,
-                ),
+                onTap: () => showCartSheet(context),
               ),
             ),
           if (showNav)

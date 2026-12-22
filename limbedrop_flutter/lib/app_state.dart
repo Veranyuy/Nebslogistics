@@ -376,7 +376,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// Keeps the map keyed by the database id when there is one.
-  void _putOrder(OrderModel o) => _putOrder(o);
+  void _putOrder(OrderModel o) {
+    _orders[o.dbId.isNotEmpty ? o.dbId : o.id] = o;
+  }
 
   bool _isToday(int? ts) {
     if (ts == null) return false;
@@ -615,6 +617,35 @@ class AppState extends ChangeNotifier {
     );
     notifyListeners();
   }
+
+  /// Changes the quantity of a cart line. A zero quantity removes the line.
+  void setCartQty(String lineId, int qty) {
+    final d = _draft;
+    if (d == null) return;
+    final merged = <CartLine>[];
+    for (final l in d.lines) {
+      if (l.id != lineId) {
+        merged.add(l);
+      } else if (qty > 0) {
+        merged.add(l.copyWith(qty: qty));
+      }
+    }
+    _draft = merged.isEmpty
+        ? null
+        : Draft(
+            kind: d.kind,
+            pickup: d.pickup,
+            note: d.note,
+            lines: merged,
+            budgetXaf: d.budgetXaf,
+            serviceType: d.serviceType,
+            prescriptionUrl: d.prescriptionUrl,
+          );
+    notifyListeners();
+  }
+
+  /// Removes one cart line.
+  void removeCartLine(String lineId) => setCartQty(lineId, 0);
 
   void addVendorLine(Vendor vendor, CartLine line) {
     final isShop =

@@ -484,47 +484,220 @@ class CartBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-    child: Material(
-      color: kGreen,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
+    padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Text(
-                '$count Item${count > 1 ? 's' : ''} • ${xaf(total)}',
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
+        boxShadow: [
+          BoxShadow(
+            color: kBrand.withValues(alpha: 0.30),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Material(
+        color: kGreen,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 54,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.shopping_bag_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'View cart',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '$count item${count > 1 ? 's' : ''} • ${xaf(total)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 17,
+                    color: Colors.white,
+                  ),
+                ],
               ),
-              const Spacer(),
-              const Text(
-                'View Cart',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 6),
-              const Icon(
-                Icons.arrow_forward_rounded,
-                size: 17,
-                color: Colors.white,
-              ),
-            ],
+            ),
           ),
         ),
       ),
     ),
   );
+}
+
+/// Title row for a content section, with an optional link on the right.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader({
+    super.key,
+    required this.title,
+    this.action,
+    this.onAction,
+  });
+  final String title;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: kInkDark,
+            letterSpacing: -0.3,
+          ),
+        ),
+      ),
+      if (action != null && onAction != null)
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onAction,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                action!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: kGreenDeep,
+                ),
+              ),
+              const SizedBox(width: 2),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 17,
+                color: kGreenDeep,
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
+/// Emerald minus / quantity / plus control used by the item and cart sheets.
+class QtyStepper extends StatelessWidget {
+  const QtyStepper({
+    super.key,
+    required this.qty,
+    required this.onMinus,
+    required this.onPlus,
+    this.allowRemove = false,
+  });
+  final int qty;
+  final VoidCallback onMinus;
+  final VoidCallback onPlus;
+  final bool allowRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final canMinus = allowRemove || qty > 1;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: kSurface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: kLine),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            button: true,
+            label: allowRemove && qty <= 1
+                ? 'Remove item'
+                : 'Decrease quantity',
+            child: Material(
+              color: canMinus ? kGreenSoft : kCard,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: canMinus ? onMinus : null,
+                child: SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: Icon(
+                    allowRemove && qty <= 1
+                        ? Icons.delete_outline_rounded
+                        : Icons.remove_rounded,
+                    size: 16,
+                    color: canMinus ? kGreenDeep : kLine,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 30,
+            child: Center(
+              child: Text(
+                '$qty',
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: kInkDark,
+                ),
+              ),
+            ),
+          ),
+          Semantics(
+            button: true,
+            label: 'Increase quantity',
+            child: Material(
+              color: kGreen,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onPlus,
+                child: const SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: Icon(
+                    Icons.add_rounded,
+                    size: 17,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Height of the frosted bottom bar. Screens add this much bottom space so

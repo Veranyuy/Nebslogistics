@@ -20,7 +20,7 @@ Future<void> showCheckoutSheet(
     isScrollControlled: true,
     backgroundColor: kSurface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (_) => CheckoutSheet(
       draft: draft,
@@ -107,6 +107,12 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     });
   }
 
+  IconData _payIcon(Payment p) => switch (p) {
+    Payment.mtn => Icons.phone_android_rounded,
+    Payment.orange => Icons.account_balance_wallet_rounded,
+    Payment.cash => Icons.payments_rounded,
+  };
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -123,13 +129,14 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     final vendor = draftAmount(widget.draft);
     final fee = zone.fee;
     final total = vendor + fee;
+    final lines = widget.draft.lines;
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,74 +151,86 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Row(
                 children: [
+                  _RoundButton(
+                    icon: Icons.close_rounded,
+                    tooltip: 'Close checkout',
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                  const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
-                      'Review & Pay',
+                      'Checkout',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: kTitle,
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        color: kInkDark,
+                        letterSpacing: -0.4,
+                      ),
                     ),
                   ),
-                  Text(
-                    '${widget.draft.kind.label} · ${state.selectedCity}',
-                    maxLines: 1,
-                    style: kSmall,
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: kGreenSoft,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: kBrand.withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: Text(
+                      '${widget.draft.kind.label} • ${state.selectedCity}',
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 9.8,
+                        fontWeight: FontWeight.w800,
+                        color: kGreenDeep,
+                      ),
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 16),
-              const CapsLabel('DROP-OFF ZONE'),
+              const CapsLabel('DELIVER TO'),
               const SizedBox(height: 7),
               InputShell(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 2,
+                  vertical: 12,
                 ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: resolvedZoneId,
-                    isExpanded: true,
-                    icon: const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: kMuted,
-                      size: 20,
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on_rounded,
+                      size: 17,
+                      color: kGreenDeep,
                     ),
-                    style: const TextStyle(fontSize: 12.5, color: kInk),
-                    borderRadius: BorderRadius.circular(14),
-                    items: [
-                      for (final z in zones)
-                        DropdownMenuItem(
-                          value: z.id,
-                          child: Text(
-                            z.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12.5, color: kInk),
-                          ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _landmark,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: kInk,
                         ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => _zoneId = v);
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const CapsLabel('LANDMARK & PHONE'),
-              const SizedBox(height: 7),
-              InputShell(
-                child: TextField(
-                  controller: _landmark,
-                  maxLines: 1,
-                  style: const TextStyle(fontSize: 12.5, color: kInk),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                  ),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 8),
@@ -226,39 +245,110 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                   onTap: () => _useLastLocation(state),
                 ),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: 14),
+              const CapsLabel('DROP-OFF ZONE'),
+              const SizedBox(height: 7),
               InputShell(
-                child: TextField(
-                  controller: _phone,
-                  maxLines: 1,
-                  keyboardType: TextInputType.phone,
-                  style: const TextStyle(fontSize: 12.5, color: kInk),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                  ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 2,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.map_rounded,
+                      size: 17,
+                      color: kGreenDeep,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: resolvedZoneId,
+                          isExpanded: true,
+                          icon: const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: kMuted,
+                            size: 20,
+                          ),
+                          style: const TextStyle(fontSize: 12.5, color: kInk),
+                          borderRadius: BorderRadius.circular(14),
+                          items: [
+                            for (final z in zones)
+                              DropdownMenuItem(
+                                value: z.id,
+                                child: Text(
+                                  '${z.name} • ${xaf(z.fee)} delivery',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: kInk,
+                                  ),
+                                ),
+                              ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setState(() => _zoneId = v);
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              const CapsLabel('CONTACT PHONE'),
+              const SizedBox(height: 7),
+              InputShell(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.phone_rounded,
+                      size: 17,
+                      color: kGreenDeep,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _phone,
+                        maxLines: 1,
+                        keyboardType: TextInputType.phone,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: kInk,
+                        ),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 14),
               const CapsLabel('PAYMENT METHOD'),
               const SizedBox(height: 7),
-              Row(
-                children: [
-                  for (final p in _payments) ...[
-                    Expanded(
-                      child: _PayPill(
-                        label: p.label,
-                        active: _payment == p,
-                        onTap: () => setState(() => _payment = p),
-                      ),
-                    ),
-                    if (p != _payments.last) const SizedBox(width: 7),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 14),
-              const CapsLabel('COST BREAKDOWN'),
+              for (final p in _payments)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 7),
+                  child: _PayRow(
+                    label: p.label,
+                    icon: _payIcon(p),
+                    active: _payment == p,
+                    onTap: () => setState(() => _payment = p),
+                  ),
+                ),
+              const SizedBox(height: 7),
+              const CapsLabel('ORDER SUMMARY'),
               const SizedBox(height: 7),
               Container(
                 padding: const EdgeInsets.all(14),
@@ -269,13 +359,73 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                 ),
                 child: Column(
                   children: [
+                    for (final line in lines)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${line.qty} × ${line.name}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: kInk,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              xaf(line.price * line.qty),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: kInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (lines.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                widget.draft.note ??
+                                    '${widget.draft.kind.label} request',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: kInk,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              xaf(vendor),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: kInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const Divider(height: 18, color: kLine),
                     _CostRow(
                       label: 'Vendor / Item Pass-Through',
                       value: xaf(vendor),
                     ),
                     const SizedBox(height: 6),
                     _CostRow(
-                      label: 'NEBS T Delivery / Errand Fee',
+                      label: 'Delivery fee • ${zone.name}',
                       value: xaf(fee),
                     ),
                     const Divider(height: 18, color: kLine),
@@ -299,33 +449,86 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                 ),
               ],
               const SizedBox(height: 14),
-              PrimaryButton(
-                label: _placing ? 'Placing Order...' : 'Place NEBS T Order',
-                onTap: _placing
-                    ? null
-                    : () async {
-                        setState(() {
-                          _placing = true;
-                          _placeError = null;
-                        });
-                        final ok = await state.placeOrder(
-                          widget.draft,
-                          zoneId: zone.id,
-                          payment: _payment,
-                          landmark: _landmark.text.trim(),
-                          phone: _phone.text.trim(),
-                        );
-                        if (!context.mounted) return;
-                        if (ok) {
-                          Navigator.of(context).pop();
-                        } else {
-                          setState(() {
-                            _placing = false;
-                            _placeError =
-                                state.lastError ?? 'Could not place the order.';
-                          });
-                        }
-                      },
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                decoration: BoxDecoration(
+                  color: kSurface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: kLine),
+                  boxShadow: [
+                    BoxShadow(
+                      color: kInkDark.withValues(alpha: 0.06),
+                      blurRadius: 16,
+                      offset: const Offset(0, -4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Total',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: kMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              xaf(total),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: kInkDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: PrimaryButton(
+                        label: _placing ? 'Placing order...' : 'Place order',
+                        height: 46,
+                        onTap: _placing
+                            ? null
+                            : () async {
+                                setState(() {
+                                  _placing = true;
+                                  _placeError = null;
+                                });
+                                final ok = await state.placeOrder(
+                                  widget.draft,
+                                  zoneId: zone.id,
+                                  payment: _payment,
+                                  landmark: _landmark.text.trim(),
+                                  phone: _phone.text.trim(),
+                                );
+                                if (!context.mounted) return;
+                                if (ok) {
+                                  Navigator.of(context).pop();
+                                } else {
+                                  setState(() {
+                                    _placing = false;
+                                    _placeError =
+                                        state.lastError ??
+                                        'Could not place the order.';
+                                  });
+                                }
+                              },
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -333,6 +536,35 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       ),
     );
   }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Material(
+      color: kCard,
+      shape: const CircleBorder(side: BorderSide(color: kLine)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          width: 36,
+          height: 36,
+          child: Icon(icon, size: 18, color: kInkDark),
+        ),
+      ),
+    ),
+  );
 }
 
 class _PresentLocationButton extends StatelessWidget {
@@ -431,44 +663,68 @@ class _LastLocationCard extends StatelessWidget {
   );
 }
 
-class _PayPill extends StatelessWidget {
-  const _PayPill({
+class _PayRow extends StatelessWidget {
+  const _PayRow({
     required this.label,
+    required this.icon,
     required this.active,
     required this.onTap,
   });
 
   final String label;
+  final IconData icon;
   final bool active;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Material(
     color: active ? kGreenSoft : kSurface,
-    borderRadius: BorderRadius.circular(10),
+    borderRadius: BorderRadius.circular(14),
+    clipBehavior: Clip.antiAlias,
     child: InkWell(
-      borderRadius: BorderRadius.circular(10),
       onTap: onTap,
       child: Container(
-        height: 40,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: active ? kGreen : kLine,
             width: active ? 1.5 : 1,
           ),
         ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-            color: active ? kGreenDeep : kMuted,
-          ),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: active ? Colors.white : kCard,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: kLine),
+              ),
+              child: Icon(icon, size: 16, color: active ? kGreenDeep : kMuted),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                  color: active ? kGreenDeep : kInkDark,
+                ),
+              ),
+            ),
+            Icon(
+              active
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              size: 20,
+              color: active ? kGreen : kMuted,
+            ),
+          ],
         ),
       ),
     ),
@@ -504,9 +760,8 @@ class _CostRow extends StatelessWidget {
       const SizedBox(width: 8),
       Text(
         value,
-        maxLines: 1,
         style: TextStyle(
-          fontSize: strong ? 14 : 12,
+          fontSize: strong ? 13 : 12,
           fontWeight: strong ? FontWeight.w800 : FontWeight.w700,
           color: strong ? kGreenDeep : kInk,
         ),

@@ -5,7 +5,30 @@ import '../app_state.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/tracking_map.dart';
 
+String _initials(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return 'NT';
+  final first = parts.first[0];
+  final second = parts.length > 1 ? parts[1][0] : '';
+  return (first + second).toUpperCase();
+}
+
+int _statusStep(OrderStatus status) => switch (status) {
+  OrderStatus.confirmed => 0,
+  OrderStatus.assigned => 1,
+  OrderStatus.sourcing => 1,
+  OrderStatus.enRoute => 2,
+  OrderStatus.delivered => 3,
+};
+
+/// Uber Eats-style live tracking: map header with route, ETA headline,
+/// horizontal status bar, courier card and order details.
 class OrderDetailScreen extends StatelessWidget {
   const OrderDetailScreen({super.key});
 
@@ -81,57 +104,101 @@ class OrderDetailScreen extends StatelessWidget {
     ];
 
     final items = order.vendorAmountXaf;
+    final live = order.isLive && !order.isCancelled;
+    final etaMin =
+        ((order.placedAt + 21 * 60000 - DateTime.now().millisecondsSinceEpoch) /
+                60000)
+            .round()
+            .clamp(3, 45);
+    final stepIndex = order.isCancelled ? 0 : _statusStep(order.status);
+    final headline = order.isCancelled
+        ? 'Order cancelled'
+        : order.isDelivered
+        ? 'Delivered'
+        : switch (order.status) {
+            OrderStatus.confirmed => 'Order confirmed',
+            OrderStatus.assigned => 'Rider assigned',
+            OrderStatus.sourcing => 'Preparing your order',
+            OrderStatus.enRoute => 'Your rider is on the way',
+            OrderStatus.delivered => 'Delivered',
+          };
+    final sub = order.isCancelled
+        ? 'Cancelled at ${clock(order.cancelledAt!)}'
+        : order.isDelivered
+        ? 'Handed over at ${clock(delivered ?? order.placedAt)}'
+        : 'Arriving in $etaMin min • ${zone.name}';
 
-    return Column(
+    return ListView(
+      padding: EdgeInsets.zero,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 12, 16, 8),
-          child: Row(
+        TrackingMap(
+          order: order,
+          zoneName: zone.name,
+          live: live,
+          onBack: () => app.open(AppScreen.orders),
+        ),
+        Transform.translate(
+          offset: const Offset(0, -22),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: kSurface,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleBack(onTap: () => app.open(AppScreen.orders)),
-              const SizedBox(width: 2),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Order #${order.id} • ${app.cityLabel}',
-                        maxLines: 1,
-                        softWrap: false,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: kInk,
-                          height: 1.3,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        '${order.kindLabel} • placed ${clock(order.placedAt)}',
-                        maxLines: 1,
-                        softWrap: false,
-                        style: kSmall,
-                      ),
-                    ),
-                  ],
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD8E0E8),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-              StateTag(order),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
-            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          headline,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: kInkDark,
+                            letterSpacing: -0.6,
+                            height: 1.15,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          sub,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: kMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  StateTag(order),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _StepBar(
+                stepIndex: stepIndex,
+                cancelled: order.isCancelled,
+              ),
               if (order.delayed) ...[
+                const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -153,8 +220,98 @@ class OrderDetailScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
               ],
+              const SizedBox(height: 14),
+              // ---- Courier card ----
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: kSurface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: kLine),
+                  boxShadow: [
+                    BoxShadow(
+                      color: kBrand.withValues(alpha: 0.06),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                    BoxShadow(
+                      color: kInkDark.withValues(alpha: 0.03),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: kGreenSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        _initials(order.rider),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: kGreenDeep,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            order.rider,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: kInkDark,
+                              height: 1.25,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            order.kind == OrderKind.parcel
+                                ? 'NEBS T courier • motorcycle'
+                                : 'Your NEBS T courier • motorcycle',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w500,
+                              color: kMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _CourierButton(
+                      icon: Icons.chat_rounded,
+                      tooltip: 'Message on WhatsApp',
+                      onTap: () => _open(
+                        'https://wa.me/237675221100?text=${Uri.encodeComponent('Track ${order.id} live: ${app.trackingLink(order.id)}')}',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _CourierButton(
+                      icon: Icons.phone_rounded,
+                      tooltip: 'Call courier',
+                      onTap: () => _open('tel:+237675221100'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              // ---- Order details ----
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -165,6 +322,30 @@ class OrderDetailScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Order details',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: kInkDark,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          'Order #${order.id}',
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: kMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
                     for (final line in order.lines)
                       _SumRow(
                         label:
@@ -248,8 +429,8 @@ class OrderDetailScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 18),
-              const CapsLabel('ORDER PROGRESS'),
-              const SizedBox(height: 6),
+              const CapsLabel('ORDER UPDATES'),
+              const SizedBox(height: 8),
               for (var i = 0; i < steps.length; i++)
                 _TimelineStep(
                   label: steps[i].$1,
@@ -298,38 +479,143 @@ class OrderDetailScreen extends StatelessWidget {
                   ),
                 ),
               ],
+              const SizedBox(height: kBottomNavHeight + 24),
             ],
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16 + kBottomNavHeight),
-          child: Row(
-            children: [
-              Expanded(
-                child: PrimaryButton(
-                  label: 'Call Assistant',
-                  icon: Icons.phone_outlined,
-                  height: 46,
-                  onTap: () => _open('tel:+237675221100'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlineButton(
-                  label: 'WhatsApp',
-                  icon: Icons.chat_bubble_outline_rounded,
-                  height: 46,
-                  onTap: () => _open(
-                    'https://wa.me/237675221100?text=${Uri.encodeComponent('Track ${order.id} live: ${app.trackingLink(order.id)}')}',
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ],
     );
   }
+}
+
+class _CourierButton extends StatelessWidget {
+  const _CourierButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Semantics(
+      button: true,
+      label: tooltip,
+      child: Material(
+        color: kGreenSoft,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 38,
+            height: 38,
+            child: Icon(icon, size: 18, color: kGreenDeep),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Horizontal status steps: Confirmed, Preparing, On the way, Delivered.
+class _StepBar extends StatelessWidget {
+  const _StepBar({required this.stepIndex, required this.cancelled});
+  final int stepIndex;
+  final bool cancelled;
+
+  static const _steps = [
+    (Icons.receipt_long_rounded, 'Confirmed'),
+    (Icons.restaurant_rounded, 'Preparing'),
+    (Icons.two_wheeler_rounded, 'On the way'),
+    (Icons.home_rounded, 'Delivered'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (var i = 0; i < _steps.length; i++)
+        Expanded(
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: i == 0
+                            ? Colors.transparent
+                            : (stepIndex >= i && !cancelled ? kBrand : kLine),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: stepIndex >= i && !cancelled ? kGreen : kSurface,
+                      border: Border.all(
+                        color: stepIndex >= i && !cancelled ? kGreen : kLine,
+                        width: 1.5,
+                      ),
+                      boxShadow: i == stepIndex && !cancelled
+                          ? [
+                              BoxShadow(
+                                color: kBrand.withValues(alpha: 0.30),
+                                spreadRadius: 4,
+                                blurRadius: 0,
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Icon(
+                      _steps[i].$1,
+                      size: 16,
+                      color: stepIndex >= i && !cancelled
+                          ? Colors.white
+                          : kMuted,
+                    ),
+                  ),
+                  Expanded(
+                    child: Container(
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: i == _steps.length - 1
+                            ? Colors.transparent
+                            : (stepIndex > i && !cancelled ? kBrand : kLine),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Text(
+                _steps[i].$2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 9.2,
+                  fontWeight: i == stepIndex
+                      ? FontWeight.w800
+                      : FontWeight.w600,
+                  color: i == stepIndex ? kGreenDeep : kMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
 }
 
 class _SumRow extends StatelessWidget {

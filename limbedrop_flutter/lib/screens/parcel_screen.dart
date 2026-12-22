@@ -231,7 +231,18 @@ class _ParcelScreenState extends State<ParcelScreen> {
           ),
         ),
         Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          decoration: BoxDecoration(
+            color: kSurface,
+            border: const Border(top: BorderSide(color: kLine)),
+            boxShadow: [
+              BoxShadow(
+                color: kInkDark.withValues(alpha: 0.06),
+                blurRadius: 16,
+                offset: const Offset(0, -4),
+              ),
+            ],
+          ),
           child: PrimaryButton(
             label: 'Request City Assistant • ${xaf(zone.fee)} Fee',
             onTap: () => _submit(context, tab),
