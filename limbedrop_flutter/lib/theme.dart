@@ -9,6 +9,7 @@ const kAuraMint = Color(0xFFE6F9EE);
 const kAuraWash = Color(0xFFF0FDF4);
 const kAuraBase = Color(0xFFF8FAFC);
 const kInk = Color(0xFF1E293B);
+const kInkDark = Color(0xFF0F172A);
 const kMuted = Color(0xFF5B6B7C);
 const kBg = Color(0xFFF1F5F9);
 const kSurface = Color(0xFFFFFFFF);

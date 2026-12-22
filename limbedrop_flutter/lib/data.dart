@@ -534,6 +534,36 @@ const vendors = <Vendor>[
       ),
     ],
     category: 'local_shop',
+  ),
+  Vendor(
+    'bota-bakery',
+    'Bota Bakery & Provisions',
+    'Half Mile',
+    4.7,
+    'assets/img/dishes/puff.jpg',
+    [
+      Dish(
+        'fresh-bread',
+        'Fresh Bread Loaf',
+        800,
+        'Bakery',
+        'assets/img/dishes/puff.jpg',
+      ),
+      Dish(
+        'puff-bakery',
+        'Puff-Puff (6 pcs)',
+        1000,
+        'Bakery',
+        'assets/img/dishes/puff.jpg',
+      ),
+      Dish(
+        'malta-bakery',
+        'Malta Guinness',
+        1000,
+        'Drinks',
+        'assets/img/dishes/malta.jpg',
+      ),
+    ],
     isSpotlight: true,
   ),
 ];

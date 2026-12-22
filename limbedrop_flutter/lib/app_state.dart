@@ -139,10 +139,26 @@ class AppState extends ChangeNotifier {
   ];
   List<Vendor> get allVendors => _vendors;
 
+  /// Spotlight cards show in this order when the shop is present.
+  static const _spotlightOrder = [
+    'Half Mile Kitchen & Grill',
+    'Down Beach Grill',
+    'Bota Bakery & Provisions',
+  ];
+
   List<Vendor> get spotlightVendors {
     final list = _vendors.where((v) => v.isSpotlight).toList();
-    if (list.isNotEmpty) return list;
-    return _vendors.take(3).toList();
+    if (list.isEmpty) return _vendors.take(3).toList();
+    int rank(Vendor v) {
+      final i = _spotlightOrder.indexOf(v.name);
+      return i < 0 ? _spotlightOrder.length : i;
+    }
+
+    list.sort((a, b) {
+      final r = rank(a).compareTo(rank(b));
+      return r != 0 ? r : a.name.compareTo(b.name);
+    });
+    return list;
   }
 
   List<Vendor> get gasVendors =>
@@ -173,6 +189,9 @@ class AppState extends ChangeNotifier {
 
   String? _authError;
   String? get authError => _authError;
+
+  String? _authNotice;
+  String? get authNotice => _authNotice;
 
   Future<void> _syncAuth() async {
     final svc = _service;
@@ -205,20 +224,71 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> signInRider(String email, String password) async {
-    final svc = _service;
-    if (svc == null || _authBusy) return;
+  /// Local demo stand-in for a network auth call: a short wait, then success.
+  Future<String?> _finishLocalAuth() async {
     _authBusy = true;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    _authBusy = false;
+    _authChecked = true;
+    notifyListeners();
+    return null;
+  }
+
+  /// Signs in with email and password. Returns an error message, or null on
+  /// success. In local demo mode the sign-in always succeeds.
+  Future<String?> signInAccount(String email, String password) async {
+    if (_authBusy) return 'Please wait a moment.';
     _authError = null;
+    _authNotice = null;
+    final svc = _service;
+    if (svc == null) return _finishLocalAuth();
+    _authBusy = true;
     notifyListeners();
     try {
       await svc.signIn(email.trim(), password);
       _authBusy = false;
       await _syncAuth();
+      return null;
     } catch (_) {
       _authBusy = false;
       _authError = 'Sign in failed. Check the email and password.';
       notifyListeners();
+      return _authError;
+    }
+  }
+
+  /// Creates a new account. Returns an error message, or null on success.
+  /// When Supabase needs an email confirmation, [authNotice] asks the user to
+  /// confirm first. In local demo mode the sign-up always succeeds.
+  Future<String?> signUpAccount(
+    String name,
+    String email,
+    String password,
+  ) async {
+    if (_authBusy) return 'Please wait a moment.';
+    _authError = null;
+    _authNotice = null;
+    final svc = _service;
+    if (svc == null) return _finishLocalAuth();
+    _authBusy = true;
+    notifyListeners();
+    try {
+      final res = await svc.signUp(email.trim(), password, name.trim());
+      _authBusy = false;
+      if (res.session == null) {
+        _authNotice =
+            'Account created. Check your email to confirm it, then log in.';
+        notifyListeners();
+        return null;
+      }
+      await _syncAuth();
+      return null;
+    } catch (_) {
+      _authBusy = false;
+      _authError = 'Sign up failed. Check the details and try again.';
+      notifyListeners();
+      return _authError;
     }
   }
 
@@ -232,6 +302,7 @@ class AppState extends ChangeNotifier {
     }
     _signedInRider = null;
     _authError = null;
+    _authNotice = null;
     _authChecked = true;
     notifyListeners();
   }

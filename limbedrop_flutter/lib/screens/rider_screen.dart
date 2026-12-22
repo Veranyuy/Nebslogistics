@@ -6,6 +6,7 @@ import '../data.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/presenter_demo.dart';
+import 'auth_screen.dart';
 
 class RiderScreen extends StatefulWidget {
   const RiderScreen({super.key});
@@ -28,7 +29,7 @@ class _RiderScreenState extends State<RiderScreen> {
         );
       }
       if (app.signedInRider == null) {
-        return _SignInGate(state: app);
+        return AuthView(onBack: app.backHome);
       }
     }
     final done = app.completedOrders;
@@ -430,10 +431,16 @@ class _RiderScreenState extends State<RiderScreen> {
           ],
         ),
       ),
-      if (app.liveMode) ...[
-        const SizedBox(height: 14),
-        OutlineButton(label: 'Sign Out', height: 46, onTap: app.signOutRider),
-      ],
+      const SizedBox(height: 14),
+      if (app.liveMode)
+        OutlineButton(label: 'Sign Out', height: 46, onTap: app.signOutRider)
+      else
+        OutlineButton(
+          label: 'Sign in to NEBS T',
+          icon: Icons.person_outline_rounded,
+          height: 46,
+          onTap: () => openAuthScreen(context),
+        ),
     ];
   }
 
@@ -632,117 +639,6 @@ class _RiderScreenState extends State<RiderScreen> {
   String _riderLabel(Rider rider) => rider.isLead || rider.plate.isEmpty
       ? rider.name
       : '${rider.name} — ${rider.plate}';
-}
-
-/// Rider sign-in gate for the live Assistant Console.
-class _SignInGate extends StatefulWidget {
-  const _SignInGate({required this.state});
-  final AppState state;
-
-  @override
-  State<_SignInGate> createState() => _SignInGateState();
-}
-
-class _SignInGateState extends State<_SignInGate> {
-  final _email = TextEditingController();
-  final _password = TextEditingController();
-
-  @override
-  void dispose() {
-    _email.dispose();
-    _password.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final app = widget.state;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleBack(onTap: app.backHome),
-              const Spacer(),
-              const BrandMark(size: 34),
-            ],
-          ),
-          const SizedBox(height: 28),
-          const Text('Assistant Sign In', style: kTitle),
-          const SizedBox(height: 4),
-          const Text(
-            'Sign in with your NEBS T rider account to open the live console.',
-            style: kSmall,
-          ),
-          const SizedBox(height: 20),
-          const CapsLabel('EMAIL'),
-          const SizedBox(height: 7),
-          InputShell(
-            child: TextField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autocorrect: false,
-              style: const TextStyle(fontSize: 12.5, color: kInk),
-              decoration: const InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-                hintText: 'rider@example.com',
-                hintStyle: kSmall,
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          const CapsLabel('PASSWORD'),
-          const SizedBox(height: 7),
-          InputShell(
-            child: TextField(
-              controller: _password,
-              obscureText: true,
-              style: const TextStyle(fontSize: 12.5, color: kInk),
-              onSubmitted: (_) => _submit(app),
-              decoration: const InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-                hintText: 'Your password',
-                hintStyle: kSmall,
-              ),
-            ),
-          ),
-          if (app.authError != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              app.authError!,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: kRed,
-              ),
-            ),
-          ],
-          const SizedBox(height: 18),
-          PrimaryButton(
-            label: app.authBusy ? 'Signing in...' : 'Sign In',
-            onTap: app.authBusy ? null : () => _submit(app),
-          ),
-          const SizedBox(height: 14),
-          const _Note(
-            text: 'Rider accounts are created in Supabase Auth and linked to the riders table.',
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _submit(AppState app) {
-    final email = _email.text.trim();
-    final password = _password.text;
-    if (email.isEmpty || password.isEmpty) return;
-    app.signInRider(email, password);
-  }
 }
 
 /// Shown in the console after a delivery, so the demo can close the loop.

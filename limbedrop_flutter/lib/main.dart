@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
@@ -16,6 +14,17 @@ import 'services/supabase_service.dart';
 import 'theme.dart';
 import 'widgets/checkout_sheet.dart';
 import 'widgets/common.dart';
+import 'widgets/phone_frame.dart';
+import 'widgets/splash_screen.dart';
+
+/// True when the page opened on a direct route (deep link, `?screen=` link,
+/// or tracking link), so those never wait for the splash.
+bool _isDirectLaunch() {
+  final uri = Uri.base;
+  final path = uri.path;
+  final onHome = path.isEmpty || path == '/' || path == '/index.html';
+  return !onHome || uri.queryParameters.isNotEmpty;
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -63,7 +72,9 @@ class _NebsTAppState extends State<NebsTApp> {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       onGenerateRoute: _route,
-      home: const PhoneFrame(child: AppShell()),
+      home: PhoneFrame(
+        child: SplashGate(enabled: !_isDirectLaunch(), child: const AppShell()),
+      ),
     ),
   );
 }
@@ -91,44 +102,6 @@ class _TrackRouteState extends State<_TrackRoute> {
     }
     return const AppShell();
   }
-}
-
-class PhoneFrame extends StatelessWidget {
-  const PhoneFrame({super.key, required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final wide = constraints.maxWidth > 540;
-      return ColoredBox(
-        color: kBg,
-        child: Center(
-          child: Container(
-            width: wide ? 402 : constraints.maxWidth,
-            height: wide
-                ? math.min(constraints.maxHeight - 32, 880)
-                : constraints.maxHeight,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: kSurface,
-              borderRadius: BorderRadius.circular(wide ? 24 : 0),
-              boxShadow: wide
-                  ? [
-                      BoxShadow(
-                        color: kInk.withValues(alpha: 0.12),
-                        blurRadius: 36,
-                        offset: const Offset(0, 12),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: child,
-          ),
-        ),
-      );
-    },
-  );
 }
 
 class AppShell extends StatelessWidget {
@@ -192,9 +165,9 @@ class AppShell extends StatelessWidget {
             ),
           if (showNav)
             Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
+              left: 12,
+              right: 12,
+              bottom: 12,
               child: BottomNav(
                 current: state.screen,
                 onSelect: state.selectTab,

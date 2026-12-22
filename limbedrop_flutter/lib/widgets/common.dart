@@ -529,7 +529,7 @@ class CartBar extends StatelessWidget {
 
 /// Height of the frosted bottom bar. Screens add this much bottom space so
 /// their last content can scroll above the bar.
-const kBottomNavHeight = 72.0;
+const kBottomNavHeight = 92.0;
 
 class BottomNav extends StatelessWidget {
   const BottomNav({super.key, required this.current, required this.onSelect});
@@ -545,44 +545,43 @@ class BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(28),
       boxShadow: [
         BoxShadow(
-          color: Color(0x1A16A34A),
-          blurRadius: 24,
-          offset: Offset(0, -6),
+          color: kBrand.withValues(alpha: 0.18),
+          blurRadius: 26,
+          offset: const Offset(0, 10),
         ),
         BoxShadow(
-          color: Color(0x0F1E293B),
-          blurRadius: 12,
-          offset: Offset(0, -2),
+          color: kInkDark.withValues(alpha: 0.08),
+          blurRadius: 14,
+          offset: const Offset(0, 4),
         ),
       ],
     ),
     child: ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.circular(28),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
         child: DecoratedBox(
           decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Colors.white.withValues(alpha: 0.64),
-                Colors.white.withValues(alpha: 0.44),
+                Colors.white.withValues(alpha: 0.88),
+                Colors.white.withValues(alpha: 0.70),
               ],
             ),
-            border: Border(
-              top: BorderSide(
-                color: Colors.white.withValues(alpha: 0.95),
-                width: 1,
-              ),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.95),
+              width: 1,
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 8, 6, 10),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
             child: Row(
               children: _items.map((item) {
                 final active = current == item.$1;
@@ -591,30 +590,30 @@ class BottomNav extends StatelessWidget {
                     borderRadius: BorderRadius.circular(18),
                     onTap: () => onSelect(item.$1),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      padding: const EdgeInsets.symmetric(vertical: 3),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           AnimatedContainer(
                             duration: const Duration(milliseconds: 240),
                             curve: Curves.easeOutCubic,
-                            width: 46,
+                            width: 50,
                             height: 30,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: active
-                                  ? kBrand.withValues(alpha: 0.16)
+                                  ? kBrand.withValues(alpha: 0.14)
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(15),
                               border: Border.all(
                                 color: active
-                                    ? kBrand.withValues(alpha: 0.30)
+                                    ? kBrand.withValues(alpha: 0.28)
                                     : Colors.transparent,
                               ),
                               boxShadow: active
                                   ? [
                                       BoxShadow(
-                                        color: kBrand.withValues(alpha: 0.16),
+                                        color: kBrand.withValues(alpha: 0.18),
                                         blurRadius: 10,
                                         offset: const Offset(0, 3),
                                       ),
@@ -622,7 +621,7 @@ class BottomNav extends StatelessWidget {
                                   : null,
                             ),
                             child: AnimatedScale(
-                              scale: active ? 1.0 : 0.92,
+                              scale: active ? 1.0 : 0.94,
                               duration: const Duration(milliseconds: 200),
                               curve: Curves.easeOutBack,
                               child: Icon(
@@ -632,7 +631,7 @@ class BottomNav extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           Text(
                             item.$2,
                             style: TextStyle(

@@ -138,6 +138,16 @@ class SupabaseService {
   Future<AuthResponse> signIn(String email, String password) =>
       client.auth.signInWithPassword(email: email, password: password);
 
+  Future<AuthResponse> signUp(
+    String email,
+    String password,
+    String fullName,
+  ) => client.auth.signUp(
+    email: email,
+    password: password,
+    data: {'full_name': fullName},
+  );
+
   Future<void> signOut() => client.auth.signOut();
 
   Future<Map<String, dynamic>?> fetchRiderForUser(String userId) async {
