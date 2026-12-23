@@ -77,11 +77,12 @@ class _TaskRouteMapState extends State<TaskRouteMap> {
 
   void _prepareRoute() {
     final o = widget.order;
-    final key = '${o.pickup}|${o.zoneId}|${widget.zoneName}';
+    final from = limbePickupPoint(o.pickup);
+    final to = limbeDropoffPoint(o, zoneName: widget.zoneName);
+    final key =
+        '${o.pickup}|${to.latitude.toStringAsFixed(6)},${to.longitude.toStringAsFixed(6)}';
     if (key == _routeKey) return;
     _routeKey = key;
-    final from = limbePickupPoint(o.pickup);
-    final to = limbeZonePoint(o.zoneId, zoneName: widget.zoneName);
     final fallback = fallbackRoute(from, to);
     _route = fallback;
     _meters = polylineMeters(fallback);
@@ -144,7 +145,7 @@ class _TaskRouteMapState extends State<TaskRouteMap> {
     final route = _route.isEmpty
         ? [
             limbePickupPoint(o.pickup),
-            limbeZonePoint(o.zoneId, zoneName: widget.zoneName),
+            limbeDropoffPoint(o, zoneName: widget.zoneName),
           ]
         : _route;
     final pickupPoint = route.first;
@@ -492,7 +493,7 @@ class _RiderRouteSheet extends StatelessWidget {
   final String zoneName;
 
   Future<void> _openGoogleMaps(BuildContext context) async {
-    final dest = limbeZonePoint(order.zoneId, zoneName: zoneName);
+    final dest = limbeDropoffPoint(order, zoneName: zoneName);
     final url = Uri.https('www.google.com', '/maps/dir/', {
       'api': '1',
       'destination':
@@ -537,7 +538,7 @@ class _RiderRouteSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final maxH = MediaQuery.sizeOf(context).height * 0.9;
-    final dropPoint = limbeZonePoint(order.zoneId, zoneName: zoneName);
+    final dropPoint = limbeDropoffPoint(order, zoneName: zoneName);
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxH),

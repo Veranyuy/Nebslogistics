@@ -108,6 +108,23 @@ LatLng limbeZonePoint(String? zoneId, {String? zoneName}) {
   return _limbeCentre;
 }
 
+/// Drop-off point for an order: the customer's saved present-location point
+/// when they set one, otherwise the centre of the order's zone.
+LatLng limbeDropoffPoint(OrderModel o, {String? zoneName}) {
+  final lat = o.dropoffLat;
+  final lng = o.dropoffLng;
+  if (lat != null &&
+      lng != null &&
+      !lat.isNaN &&
+      !lng.isNaN &&
+      lat.abs() <= 90 &&
+      lng.abs() <= 180 &&
+      !(lat == 0 && lng == 0)) {
+    return LatLng(lat, lng);
+  }
+  return limbeZonePoint(o.zoneId, zoneName: zoneName);
+}
+
 /// Small stable offset so shops in the same quarter do not stack on one dot.
 LatLng _jitter(LatLng p, String seed) {
   var h = 7;
@@ -275,9 +292,10 @@ LatLng? _orderGpsPoint(OrderModel o) {
 // ---- Road route (OSRM) ----------------------------------------------------
 
 class RoadRoute {
-  const RoadRoute(this.points, this.meters);
+  const RoadRoute(this.points, this.meters, {this.durationSeconds = 0});
   final List<LatLng> points;
   final double meters;
+  final double durationSeconds;
 }
 
 final Map<String, RoadRoute> _routeCache = {};
@@ -292,7 +310,7 @@ Future<RoadRoute?> fetchRoadRoute(LatLng from, LatLng to) async {
     'https://router.project-osrm.org/route/v1/driving/'
     '${from.longitude.toStringAsFixed(6)},${from.latitude.toStringAsFixed(6)};'
     '${to.longitude.toStringAsFixed(6)},${to.latitude.toStringAsFixed(6)}'
-    '?overview=full&geometries=geojson&steps=false',
+    '?overview=full&geometries=geojson&steps=true',
   );
   try {
     final res = await http.get(url).timeout(const Duration(seconds: 8));
@@ -316,9 +334,11 @@ Future<RoadRoute?> fetchRoadRoute(LatLng from, LatLng to) async {
     }
     if (pts.length < 2) return null;
     final dist = first['distance'];
+    final dur = first['duration'];
     final info = RoadRoute(
       pts,
       dist is num ? dist.toDouble() : polylineMeters(pts),
+      durationSeconds: dur is num ? dur.toDouble() : 0,
     );
     _routeCache[key] = info;
     return info;
@@ -340,6 +360,7 @@ class TrackingMap extends StatefulWidget {
     required this.zoneName,
     required this.live,
     required this.onBack,
+    this.onRouteInfo,
     this.height = 296,
     this.bottomRadius = 0,
   });
@@ -348,6 +369,7 @@ class TrackingMap extends StatefulWidget {
   final String zoneName;
   final bool live;
   final VoidCallback onBack;
+  final ValueChanged<RoadRoute>? onRouteInfo;
   final double height;
   final double bottomRadius;
 
@@ -359,6 +381,7 @@ class _TrackingMapState extends State<TrackingMap> {
   final MapController _map = MapController();
   List<LatLng> _route = const [_halfMile, _limbeCentre];
   double _meters = 0;
+  double _durationSeconds = 0;
   String _routeKey = '';
   bool _loadingRoute = true;
   Timer? _ticker;
@@ -450,15 +473,25 @@ class _TrackingMapState extends State<TrackingMap> {
 
   void _prepareRoute() {
     final o = widget.order;
-    final key = '${o.pickup}|${o.zoneId}|${widget.zoneName}';
+    final from = limbePickupPoint(o.pickup);
+    final to = limbeDropoffPoint(o, zoneName: widget.zoneName);
+    final key =
+        '${o.pickup}|${to.latitude.toStringAsFixed(6)},${to.longitude.toStringAsFixed(6)}';
     if (key == _routeKey) return;
     _routeKey = key;
-    final from = limbePickupPoint(o.pickup);
-    final to = limbeZonePoint(o.zoneId, zoneName: widget.zoneName);
     final fallback = fallbackRoute(from, to);
     _route = fallback;
     _meters = polylineMeters(fallback);
+    _durationSeconds = _fallbackSeconds(_meters);
     _loadingRoute = true;
+    final fallbackInfo = RoadRoute(
+      fallback,
+      _meters,
+      durationSeconds: _durationSeconds,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && key == _routeKey) widget.onRouteInfo?.call(fallbackInfo);
+    });
     fetchRoadRoute(from, to).then((info) {
       if (!mounted || key != _routeKey) return;
       setState(() {
@@ -466,21 +499,34 @@ class _TrackingMapState extends State<TrackingMap> {
         if (info != null) {
           _route = info.points;
           _meters = info.meters;
+          _durationSeconds = info.durationSeconds > 0
+              ? info.durationSeconds
+              : _fallbackSeconds(info.meters);
         }
       });
       if (info != null) {
+        final roadInfo = RoadRoute(
+          _route,
+          _meters,
+          durationSeconds: _durationSeconds,
+        );
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _fitRoute();
+          if (!mounted) return;
+          _fitRoute();
+          widget.onRouteInfo?.call(roadInfo);
         });
       }
     });
   }
 
+  double _fallbackSeconds(double meters) =>
+      (meters / 1000 / 22 * 3600).clamp(60, 7200).toDouble();
+
   CameraFit _fitFor(List<LatLng> route, double topInset) =>
-      CameraFit.coordinates(
-        coordinates: route,
-        padding: EdgeInsets.fromLTRB(48, topInset + 86, 48, 102),
-        maxZoom: 16.4,
+      CameraFit.bounds(
+        bounds: LatLngBounds.fromPoints(route),
+        padding: EdgeInsets.fromLTRB(36, topInset + 64, 36, 104),
+        maxZoom: 16.8,
       );
 
   void _fitRoute() {
@@ -506,10 +552,14 @@ class _TrackingMapState extends State<TrackingMap> {
     return 0.06 + 0.86 * frac;
   }
 
-  String _fmtMeters(double meters) {
-    if (meters <= 0) return '0 m';
-    if (meters < 1000) return '${meters.round()} m';
+  String _fmtKm(double meters) {
+    if (meters <= 0) return '0.0 km';
     return '${(meters / 1000).toStringAsFixed(1)} km';
+  }
+
+  String _fmtMin(double seconds) {
+    final mins = (seconds / 60).ceil();
+    return '${mins < 1 ? 1 : mins} min';
   }
 
   @override
@@ -544,31 +594,27 @@ class _TrackingMapState extends State<TrackingMap> {
     }
     final split = _splitRoute(route, progress);
     final pickupName = o.pickup.split(',').first.trim();
+    final remainingMeters = polylineMeters(split.remaining);
+    final remainingFraction =
+        o.status == OrderStatus.enRoute && _meters > 0
+        ? remainingMeters / _meters
+        : 1.0;
+    final etaSeconds = _durationSeconds * remainingFraction;
     final distanceLabel = cancelled
         ? 'Route'
         : delivered
         ? 'Arrived'
         : o.status == OrderStatus.enRoute
-        ? '${_fmtMeters(polylineMeters(split.remaining))} left'
-        : '${_fmtMeters(_meters)} route';
+        ? '${_fmtKm(remainingMeters)} left · ${_fmtMin(etaSeconds)}'
+        : '${_fmtKm(_meters)} · ${_fmtMin(_durationSeconds)}';
 
     final polylines = <Polyline>[
       // White casing keeps the route clear over any street colour.
       Polyline(points: route, strokeWidth: 10, color: Colors.white),
-      if (delivered)
-        Polyline(points: route, strokeWidth: 5.5, color: kGreen)
-      else if (cancelled)
+      if (cancelled)
         Polyline(points: route, strokeWidth: 5, color: kMuted)
-      else ...[
-        // Whole route in pale grey, the part still to ride in dark ink.
-        Polyline(points: route, strokeWidth: 5, color: const Color(0xFFB7C3CD)),
-        if (split.remaining.length >= 2)
-          Polyline(
-            points: split.remaining,
-            strokeWidth: 5.5,
-            color: kInkDark,
-          ),
-      ],
+      else
+        Polyline(points: route, strokeWidth: 5.5, color: kBrand),
     ];
 
     final markers = <Marker>[

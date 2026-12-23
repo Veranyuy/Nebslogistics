@@ -740,6 +740,15 @@ class AppState extends ChangeNotifier {
   }) async {
     _lastError = null;
     final zone = _findZone(zoneId) ?? _defaultZone();
+    // Keep the saved present-location point when this order delivers to that
+    // same saved address. Any other landmark falls back to the zone centre.
+    final useSavedPoint =
+        landmark.isNotEmpty &&
+        landmark == _lastUsedLocationLabel &&
+        _lastUsedLat != null &&
+        _lastUsedLng != null;
+    final dropoffLat = useSavedPoint ? _lastUsedLat : null;
+    final dropoffLng = useSavedPoint ? _lastUsedLng : null;
     final svc = _service;
     if (svc == null) {
       final vendor = draftAmount(draft);
@@ -757,6 +766,8 @@ class AppState extends ChangeNotifier {
         payment: payment,
         placedAt: DateTime.now().millisecondsSinceEpoch,
         landmark: landmark,
+        dropoffLat: dropoffLat,
+        dropoffLng: dropoffLng,
         phone: phone,
         prescriptionUrl: draft.prescriptionUrl,
       );
@@ -785,6 +796,8 @@ class AppState extends ChangeNotifier {
       'customer_phone': phone.isEmpty ? null : phone,
       'pickup_landmark': draft.pickup,
       'dropoff_landmark': landmark.isEmpty ? null : landmark,
+      'dropoff_lat': dropoffLat,
+      'dropoff_lng': dropoffLng,
       'items_json': [for (final l in draft.lines) l.toJson()],
       'notes': draft.note,
       'prescription_url': draft.prescriptionUrl,
@@ -1399,6 +1412,8 @@ class AppState extends ChangeNotifier {
       delayed: delay != null && delay.trim().isNotEmpty,
       delayNote: delay,
       landmark: row['dropoff_landmark'] as String?,
+      dropoffLat: (row['dropoff_lat'] as num?)?.toDouble(),
+      dropoffLng: (row['dropoff_lng'] as num?)?.toDouble(),
       phone: row['customer_phone'] as String?,
       cancelledAt: cancelledTs ?? (rawStatus == 'cancelled' ? created : null),
       acceptedAt: _ts(row['accepted_at']),

@@ -143,11 +143,7 @@ class _GasScreenState extends State<GasScreen> {
                 ],
                 serviceType: 'gas',
               );
-              showCheckoutSheet(
-                context,
-                state.draft!,
-                zoneId: state.defaultZoneId,
-              );
+              showCheckoutSheet(context, state.draft!);
             },
           ),
         ),

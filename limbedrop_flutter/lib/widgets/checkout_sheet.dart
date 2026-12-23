@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -30,9 +32,7 @@ Future<void> showCheckoutSheet(
             zoneId ??
             state.zoneIdForName(state.lastUsedZoneName) ??
             state.defaultZoneId,
-        initialLandmark: typed.isNotEmpty
-            ? typed
-            : state.lastUsedLocationLabel,
+        initialLandmark: typed.isNotEmpty ? typed : state.lastUsedLocationLabel,
         initialPhone: phone,
       );
     },
@@ -68,16 +68,51 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   Payment _payment = Payment.cash;
   bool _detecting = false;
   bool _placing = false;
+  bool _showSuggestions = false;
   String? _placeError;
   String? _locationError;
+  final _landmarkFocus = FocusNode();
+  Timer? _suggestionTimer;
 
   static const _payments = [Payment.cash, Payment.mtn, Payment.orange];
 
   @override
+  void initState() {
+    super.initState();
+    _landmarkFocus.addListener(_onLandmarkFocus);
+  }
+
+  @override
   void dispose() {
+    _suggestionTimer?.cancel();
+    _landmarkFocus.removeListener(_onLandmarkFocus);
+    _landmarkFocus.dispose();
     _landmark.dispose();
     _phone.dispose();
     super.dispose();
+  }
+
+  void _onLandmarkFocus() {
+    _suggestionTimer?.cancel();
+    if (_landmarkFocus.hasFocus) {
+      setState(() => _showSuggestions = true);
+    } else {
+      // Wait briefly so a tap on a suggestion lands before the list hides.
+      _suggestionTimer = Timer(const Duration(milliseconds: 180), () {
+        if (mounted) setState(() => _showSuggestions = false);
+      });
+    }
+  }
+
+  void _pickLandmark(AppState state, LimbeLandmark landmark) {
+    _suggestionTimer?.cancel();
+    setState(() {
+      _landmark.text = landmark.address;
+      _zoneId = state.zoneIdForName(landmark.zoneName) ?? _zoneId;
+      _locationError = null;
+      _showSuggestions = false;
+    });
+    _landmarkFocus.unfocus();
   }
 
   void _useLastLocation(AppState state) {
@@ -86,6 +121,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     setState(() {
       _detecting = false;
       _locationError = null;
+      _showSuggestions = false;
       _landmark.text = label;
       _zoneId = state.zoneIdForName(state.lastUsedZoneName) ?? _zoneId;
     });
@@ -105,6 +141,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       case LocationFound(:final location):
         setState(() {
           _detecting = false;
+          _showSuggestions = false;
           _landmark.text = location.label;
           _zoneId = state.zoneIdForName(location.zoneName) ?? _zoneId;
         });
@@ -139,6 +176,9 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     final fee = zone.fee;
     final total = vendor + fee;
     final lines = widget.draft.lines;
+    final suggestions = _showSuggestions
+        ? limbeLandmarkSuggestions(_landmark.text)
+        : const <LimbeLandmark>[];
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -191,9 +231,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                     decoration: BoxDecoration(
                       color: kGreenSoft,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: kBrand.withValues(alpha: 0.18),
-                      ),
+                      border: Border.all(color: kBrand.withValues(alpha: 0.18)),
                     ),
                     child: Text(
                       '${widget.draft.kind.label} • ${state.selectedCity}',
@@ -226,7 +264,10 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                     Expanded(
                       child: TextField(
                         controller: _landmark,
+                        focusNode: _landmarkFocus,
                         maxLines: 1,
+                        onChanged: (_) =>
+                            setState(() => _showSuggestions = true),
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -236,8 +277,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                           isDense: true,
                           border: InputBorder.none,
                           contentPadding: EdgeInsets.zero,
-                          hintText:
-                              'Enter your landmark or use present location',
+                          hintText: 'Search or enter a Limbe landmark',
                           hintMaxLines: 1,
                           hintStyle: TextStyle(
                             fontSize: 12,
@@ -250,6 +290,35 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                   ],
                 ),
               ),
+              if (_showSuggestions) ...[
+                const SizedBox(height: 6),
+                if (suggestions.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: kCard,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: kLine),
+                    ),
+                    child: const Text(
+                      'No matching Limbe landmark. Keep typing or use your present location.',
+                      style: TextStyle(
+                        fontSize: 10.8,
+                        fontWeight: FontWeight.w500,
+                        color: kMuted,
+                        height: 1.35,
+                      ),
+                    ),
+                  )
+                else
+                  _LandmarkSuggestions(
+                    suggestions: suggestions,
+                    onPick: (landmark) => _pickLandmark(state, landmark),
+                  ),
+              ],
               const SizedBox(height: 8),
               _PresentLocationButton(
                 detecting: _detecting,
@@ -276,11 +345,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.map_rounded,
-                      size: 17,
-                      color: kGreenDeep,
-                    ),
+                    const Icon(Icons.map_rounded, size: 17, color: kGreenDeep),
                     const SizedBox(width: 8),
                     Expanded(
                       child: DropdownButtonHideUnderline(
@@ -635,6 +700,95 @@ class _PresentLocationButton extends StatelessWidget {
           ],
         ),
       ),
+    ),
+  );
+}
+
+class _LandmarkSuggestions extends StatelessWidget {
+  const _LandmarkSuggestions({required this.suggestions, required this.onPick});
+
+  final List<LimbeLandmark> suggestions;
+  final ValueChanged<LimbeLandmark> onPick;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: kSurface,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: kLine),
+    ),
+    child: Column(
+      children: [
+        for (var i = 0; i < suggestions.length; i++) ...[
+          if (i > 0) Container(height: 1, color: kLine),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => onPick(suggestions[i]),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: kGreenSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.location_on_outlined,
+                        size: 14,
+                        color: kGreenDeep,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            suggestions[i].name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.8,
+                              fontWeight: FontWeight.w700,
+                              color: kInk,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            '${suggestions[i].address} · ${suggestions[i].zoneName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 9.8,
+                              fontWeight: FontWeight.w500,
+                              color: kMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Icon(
+                      Icons.north_west_rounded,
+                      size: 13,
+                      color: kMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     ),
   );
 }

@@ -29,8 +29,20 @@ int _statusStep(OrderStatus status) => switch (status) {
 
 /// Uber Eats-style live tracking: map header with route, ETA headline,
 /// horizontal status bar, courier card and order details.
-class OrderDetailScreen extends StatelessWidget {
+class OrderDetailScreen extends StatefulWidget {
   const OrderDetailScreen({super.key});
+
+  @override
+  State<OrderDetailScreen> createState() => _OrderDetailScreenState();
+}
+
+class _OrderDetailScreenState extends State<OrderDetailScreen> {
+  RoadRoute? _routeInfo;
+
+  void _onRouteInfo(RoadRoute info) {
+    if (!mounted) return;
+    setState(() => _routeInfo = info);
+  }
 
   Future<void> _open(String url) async {
     try {
@@ -105,11 +117,13 @@ class OrderDetailScreen extends StatelessWidget {
 
     final items = order.vendorAmountXaf;
     final live = order.isLive && !order.isCancelled;
-    final etaMin =
-        ((order.placedAt + 21 * 60000 - DateTime.now().millisecondsSinceEpoch) /
-                60000)
-            .round()
-            .clamp(3, 45);
+    final routeSeconds = _routeInfo?.durationSeconds ?? 0;
+    final etaMin = routeSeconds > 0
+        ? (routeSeconds / 60).ceil().clamp(1, 999)
+        : ((order.placedAt + 21 * 60000 - DateTime.now().millisecondsSinceEpoch) /
+                  60000)
+              .round()
+              .clamp(3, 45);
     final stepIndex = order.isCancelled ? 0 : _statusStep(order.status);
     final headline = order.isCancelled
         ? 'Order cancelled'
@@ -135,6 +149,7 @@ class OrderDetailScreen extends StatelessWidget {
           order: order,
           zoneName: zone.name,
           live: live,
+          onRouteInfo: _onRouteInfo,
           onBack: () => app.open(AppScreen.orders),
         ),
         Transform.translate(

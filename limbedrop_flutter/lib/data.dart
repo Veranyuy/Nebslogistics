@@ -242,6 +242,8 @@ class OrderModel {
     this.delayed = false,
     this.delayNote,
     this.landmark,
+    this.dropoffLat,
+    this.dropoffLng,
     this.phone,
     this.cancelledAt,
     this.acceptedAt,
@@ -279,6 +281,11 @@ class OrderModel {
   final bool delayed;
   final String? delayNote;
   final String? landmark;
+
+  /// Saved present-location point for this drop-off, when the customer used
+  /// Use Present Location. Null means fall back to the zone centre.
+  final double? dropoffLat;
+  final double? dropoffLng;
   final String? phone;
   final int? cancelledAt;
   final int? acceptedAt;
@@ -342,6 +349,8 @@ class OrderModel {
     delayed: delayed ?? this.delayed,
     delayNote: clearDelayNote ? null : (delayNote ?? this.delayNote),
     landmark: landmark,
+    dropoffLat: dropoffLat,
+    dropoffLng: dropoffLng,
     phone: phone,
     cancelledAt: cancelledAt ?? this.cancelledAt,
     acceptedAt: acceptedAt ?? this.acceptedAt,
@@ -368,6 +377,133 @@ const cities = <City>[
   City('Mutengene', id: 'c-mutengene'),
   City('Kumba', id: 'c-kumba'),
 ];
+
+/// A real Limbe landmark or quarter that Checkout can suggest.
+class LimbeLandmark {
+  const LimbeLandmark(this.name, this.address, this.zoneName);
+
+  /// Short title shown in the suggestion list.
+  final String name;
+
+  /// Full text placed in the DELIVER TO field.
+  final String address;
+
+  /// Name of the delivery zone that covers this landmark.
+  final String zoneName;
+}
+
+// Names and places checked against OpenStreetMap in Limbe. Common places come
+// first so an empty field shows a useful mix of areas.
+const limbeLandmarks = <LimbeLandmark>[
+  LimbeLandmark(
+    'Limbe Main Market',
+    'Limbe Main Market, Half Mile',
+    'Half Mile',
+  ),
+  LimbeLandmark(
+    'Limbe Botanical Gardens',
+    'Limbe Botanical Gardens, Botanic Garden Road',
+    'Half Mile',
+  ),
+  LimbeLandmark('Down Beach', 'Down Beach, Limbe', 'Down Beach'),
+  LimbeLandmark('Mile 4', 'Mile 4, Bonadikombo', 'Mile 4'),
+  LimbeLandmark('Bota', 'Bota, Limbe', 'Bota / Middle Farms'),
+  LimbeLandmark('Mile 1', 'Mile 1, Limbe', 'Mile 1'),
+  LimbeLandmark('Mile 2', 'Mile 2, Limbe', 'Mile 2'),
+  LimbeLandmark('Ngeme', 'Ngeme, Limbe', 'Ngeme'),
+  LimbeLandmark('Half Mile', 'Half Mile, Limbe', 'Half Mile'),
+  LimbeLandmark(
+    'Limbe City Council',
+    'Limbe City Council, Foncha Street',
+    'Half Mile',
+  ),
+  LimbeLandmark(
+    'Limbe Centenary Stadium',
+    'Limbe Centenary Stadium, Foncha Street',
+    'Half Mile',
+  ),
+  LimbeLandmark('Church Street', 'Church Street, Half Mile', 'Half Mile'),
+  LimbeLandmark(
+    'Limbe Regional Hospital',
+    'Limbe Regional Hospital, Mile 1',
+    'Mile 1',
+  ),
+  LimbeLandmark('Nambeke Street', 'Nambeke Street, Mile 1', 'Mile 1'),
+  LimbeLandmark(
+    'Government High School Limbe',
+    'Government High School Limbe, Mile 2',
+    'Mile 2',
+  ),
+  LimbeLandmark(
+    'Government Bilingual High School Limbe',
+    'Government Bilingual High School Limbe, Mile 2',
+    'Mile 2',
+  ),
+  LimbeLandmark('Bocom Mile 2', 'Bocom Mile 2, Mile 2', 'Mile 2'),
+  LimbeLandmark('Mile 4 Bus Station', 'Mile 4 Bus Station, Mile 4', 'Mile 4'),
+  LimbeLandmark('Moliwe Health Area', 'Moliwe Health Area, Mile 4', 'Mile 4'),
+  LimbeLandmark('Middle Farms', 'Middle Farms, Limbe', 'Bota / Middle Farms'),
+  LimbeLandmark(
+    'Limbe Wildlife Centre',
+    'Limbe Wildlife Centre, Bota',
+    'Bota / Middle Farms',
+  ),
+  LimbeLandmark('CDC Hospital', 'CDC Hospital, Bota', 'Bota / Middle Farms'),
+  LimbeLandmark(
+    'Limbe Omnisport Stadium',
+    'Limbe Omnisport Stadium, Ngeme',
+    'Ngeme',
+  ),
+  LimbeLandmark('Ngeme Village', 'Ngeme Village, Limbe', 'Ngeme'),
+  LimbeLandmark(
+    'Down Beach Market',
+    'Down Beach Market, Down Beach',
+    'Down Beach',
+  ),
+  LimbeLandmark(
+    'Limbe Fresh Market',
+    'Limbe Fresh Market, Down Beach',
+    'Down Beach',
+  ),
+  LimbeLandmark(
+    'Limbe District Health Service',
+    'Limbe District Health Service, Manga Williams Avenue',
+    'Down Beach',
+  ),
+];
+
+/// Landmarks that match what the user typed into DELIVER TO. An empty query
+/// returns the first common places so the list is useful on first focus.
+List<LimbeLandmark> limbeLandmarkSuggestions(String query, {int limit = 5}) {
+  final tokens = _landmarkText(query)
+      .split(' ')
+      .where((t) => t.isNotEmpty)
+      .toList();
+  final starts = <LimbeLandmark>[];
+  final rest = <LimbeLandmark>[];
+  for (final place in limbeLandmarks) {
+    final name = _landmarkText(place.name);
+    final haystack =
+        '$name ${_landmarkText(place.address)} ${_landmarkText(place.zoneName)}';
+    if (!tokens.every(haystack.contains)) continue;
+    if (tokens.isNotEmpty && name.startsWith(tokens.first)) {
+      starts.add(place);
+    } else {
+      rest.add(place);
+    }
+  }
+  return [...starts, ...rest].take(limit).toList();
+}
+
+String _landmarkText(String value) => value
+    .toLowerCase()
+    .replaceAll('é', 'e')
+    .replaceAll('è', 'e')
+    .replaceAll('ê', 'e')
+    .replaceAll('à', 'a')
+    .replaceAll('á', 'a')
+    .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+    .trim();
 
 const vendors = <Vendor>[
   Vendor(

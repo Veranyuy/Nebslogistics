@@ -263,11 +263,7 @@ class CartSheet extends StatelessWidget {
                   if (current == null) return;
                   Navigator.of(context).pop();
                   if (pageContext.mounted) {
-                    showCheckoutSheet(
-                      pageContext,
-                      current,
-                      zoneId: state.defaultZoneId,
-                    );
+                    showCheckoutSheet(pageContext, current);
                   }
                 },
               ),
