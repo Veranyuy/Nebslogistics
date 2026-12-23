@@ -327,41 +327,49 @@ Future<RoadRoute?> fetchRoadRoute(LatLng from, LatLng to) async {
     '${to.longitude.toStringAsFixed(6)},${to.latitude.toStringAsFixed(6)}'
     '?overview=full&geometries=geojson&steps=true',
   );
-  try {
-    final res = await http.get(url).timeout(const Duration(seconds: 8));
-    if (res.statusCode != 200) return null;
-    final decoded = jsonDecode(res.body);
-    if (decoded is! Map) return null;
-    final routes = decoded['routes'];
-    if (routes is! List || routes.isEmpty) return null;
-    final first = routes.first;
-    if (first is! Map) return null;
-    final geometry = first['geometry'];
-    final coords = geometry is Map ? geometry['coordinates'] : null;
-    if (coords is! List) return null;
-    // Every [lng, lat] pair becomes LatLng(lat, lng) so the line follows each
-    // real road bend from OSRM with no straight shortcuts.
-    final pts = <LatLng>[];
-    for (final c in coords) {
-      if (c is List && c.length >= 2 && c[0] is num && c[1] is num) {
-        pts.add(
-          LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
-        );
-      }
+  // The public OSRM server is sometimes slow on first request. Try twice
+  // before falling back to the drawn line.
+  for (var attempt = 0; attempt < 2; attempt++) {
+    try {
+      final res = await http.get(url).timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) continue;
+      final info = _parseRoadRoute(res.body);
+      if (info == null) continue;
+      _routeCache[key] = info;
+      return info;
+    } catch (_) {
+      // Timed out or network error: try again once.
     }
-    if (pts.length < 2) return null;
-    final dist = first['distance'];
-    final dur = first['duration'];
-    final info = RoadRoute(
-      pts,
-      dist is num ? dist.toDouble() : polylineMeters(pts),
-      durationSeconds: dur is num ? dur.toDouble() : 0,
-    );
-    _routeCache[key] = info;
-    return info;
-  } catch (_) {
-    return null;
   }
+  return null;
+}
+
+/// Reads an OSRM route response. Every [lng, lat] pair becomes
+/// LatLng(lat, lng), so the line follows each real road bend.
+RoadRoute? _parseRoadRoute(String body) {
+  final decoded = jsonDecode(body);
+  if (decoded is! Map) return null;
+  final routes = decoded['routes'];
+  if (routes is! List || routes.isEmpty) return null;
+  final first = routes.first;
+  if (first is! Map) return null;
+  final geometry = first['geometry'];
+  final coords = geometry is Map ? geometry['coordinates'] : null;
+  if (coords is! List) return null;
+  final pts = <LatLng>[];
+  for (final c in coords) {
+    if (c is List && c.length >= 2 && c[0] is num && c[1] is num) {
+      pts.add(LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()));
+    }
+  }
+  if (pts.length < 2) return null;
+  final dist = first['distance'];
+  final dur = first['duration'];
+  return RoadRoute(
+    pts,
+    dist is num ? dist.toDouble() : polylineMeters(pts),
+    durationSeconds: dur is num ? dur.toDouble() : 0,
+  );
 }
 
 /// Thumbnail shown on the restaurant / depot pickup marker.
@@ -770,18 +778,23 @@ class _TrackingMapState extends State<TrackingMap>
                 maxZoom: 19,
               ),
               children: [
-                // Clean, light, key-free street tiles (Esri Light Gray Canvas
-                // base). Pale roads and no cluttered labels, so junctions and
-                // the emerald route read clearly like Bolt / Uber Eats maps.
+                // Key-free street tiles (Esri World Street Map) with the app's
+                // pale tone filter, like the rider task map. Streets and place
+                // names stay readable inland where the gray base is blank, and
+                // the emerald route still reads clearly like Bolt / Uber Eats.
                 TileLayer(
                   urlTemplate:
                       'https://server.arcgisonline.com/ArcGIS/rest/services/'
-                      'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                      'World_Street_Map/MapServer/tile/{z}/{y}/{x}',
                   userAgentPackageName: 'cm.nebst.app',
                   maxNativeZoom: 16,
                   maxZoom: 19,
                   tileDisplay: const TileDisplay.fadeIn(
                     duration: Duration(milliseconds: 150),
+                  ),
+                  tileBuilder: (context, tileWidget, tile) => ColorFiltered(
+                    colorFilter: const ColorFilter.matrix(kMapToneMatrix),
+                    child: tileWidget,
                   ),
                 ),
                 PolylineLayer(polylines: polylines),
@@ -840,15 +853,17 @@ class _TrackingMapState extends State<TrackingMap>
                 ),
               ),
             ),
-            // Expand / show details toggle and Recenter button float just
-            // above the sheet edge so they never sit under it.
+            // Map buttons float just above the sheet edge. When the sheet is
+            // tall, the toggle docks in the header row and Recenter hides.
             ValueListenableBuilder<double>(
               valueListenable: widget.sheetHeight,
               builder: (context, sheetPx, _) {
-                final bottom = (sheetPx > 0 ? sheetPx : height * 0.44) + 12;
+                final px = sheetPx > 0 ? sheetPx : height * 0.44;
+                final docked = px > height * 0.62;
                 return Positioned(
+                  top: docked ? topInset + 12 : null,
                   right: 14,
-                  bottom: bottom,
+                  bottom: docked ? null : px + 12,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -858,16 +873,20 @@ class _TrackingMapState extends State<TrackingMap>
                           icon: expanded
                               ? Icons.close_fullscreen_rounded
                               : Icons.open_in_full_rounded,
-                          tooltip: expanded ? 'Show order details' : 'Expand map',
+                          tooltip: expanded
+                              ? 'Show order details'
+                              : 'Expand map',
                           onTap: widget.onToggleMap,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      _MapRoundButton(
-                        icon: Icons.my_location_rounded,
-                        tooltip: 'Recenter map',
-                        onTap: _fitRoute,
-                      ),
+                      if (!docked) ...[
+                        const SizedBox(height: 8),
+                        _MapRoundButton(
+                          icon: Icons.my_location_rounded,
+                          tooltip: 'Recenter map',
+                          onTap: _fitRoute,
+                        ),
+                      ],
                     ],
                   ),
                 );
