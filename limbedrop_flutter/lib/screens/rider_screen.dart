@@ -773,7 +773,7 @@ class _RiderScreenState extends State<RiderScreen> {
           TaskRouteMap(
             order: order,
             zoneName: app.zoneName(order),
-            height: 142,
+            height: 170,
             borderRadius: 14,
             onTap: () => showRiderRouteSheet(
               context,

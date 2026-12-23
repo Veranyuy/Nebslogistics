@@ -8,6 +8,28 @@ import '../theme.dart';
 import 'common.dart';
 import 'tracking_map.dart';
 
+// Rider map tone matrix, tuned to the rider reference: light warm gray land
+// (#E5E4E0), white roads, pale green parks, pale orange main roads and soft
+// blue water.
+const _kRiderMapToneMatrix = <double>[
+  0.2764, 0.1975, 0.0908, 0, 106.5,
+  -0.1771, 0.4757, 0.2658, 0, 103.0,
+  -0.38, 0.0579, 0.8886, 0, 96.6,
+  0, 0, 0, 1, 0,
+];
+
+/// Teal used by the rider map pickup pin and callout, from the reference.
+const _kRiderTeal = Color(0xFF2F9E9E);
+
+/// Map pin icon for each pickup type.
+IconData _pickupKindIcon(OrderKind kind) => kind == OrderKind.gas
+    ? Icons.local_gas_station_rounded
+    : kind == OrderKind.groceries
+    ? Icons.storefront_rounded
+    : kind == OrderKind.parcel
+    ? Icons.inventory_2_rounded
+    : Icons.restaurant_rounded;
+
 /// Opens the full route sheet for one active rider task: real map, pickup and
 /// drop-off details, and a Google Maps navigation link to the drop-off.
 Future<void> showRiderRouteSheet(
@@ -112,10 +134,19 @@ class _TaskRouteMapState extends State<TaskRouteMap> {
   CameraFit _fitFor(List<LatLng> route) => CameraFit.coordinates(
     coordinates: route,
     padding: widget.showLabels
-        ? const EdgeInsets.fromLTRB(44, 32, 44, 54)
-        : const EdgeInsets.fromLTRB(24, 24, 24, 30),
+        ? const EdgeInsets.fromLTRB(88, 76, 88, 70)
+        : const EdgeInsets.fromLTRB(70, 60, 70, 48),
     maxZoom: widget.showLabels ? 16.2 : 15.6,
   );
+
+  void _recenter() {
+    if (_route.isEmpty) return;
+    try {
+      _map.fitCamera(_fitFor(_route));
+    } catch (_) {
+      // The map may not be attached for a frame; ignore the tap.
+    }
+  }
 
   LatLng? get _riderPoint {
     final o = widget.order;
@@ -154,35 +185,38 @@ class _TaskRouteMapState extends State<TaskRouteMap> {
     final pickupName = o.pickup.split(',').first.trim();
     final compact = !widget.showLabels;
 
+    final pickupIcon = _pickupKindIcon(o.kind);
+
     final markers = <Marker>[
+      // Drop-off: a clean home pin on the zone point (with its name on the
+      // full route sheet).
       Marker(
         point: dropPoint,
-        width: widget.showLabels ? 150 : 38,
-        height: widget.showLabels ? 92 : 38,
-        alignment: Alignment.center,
-        child: _pin(
-          icon: Icons.home_rounded,
-          label: widget.zoneName,
-          filled: true,
-          compact: compact,
+        width: widget.showLabels ? 140 : 38,
+        height: widget.showLabels ? 90 : 38,
+        alignment: Alignment.topCenter,
+        child: Transform.translate(
+          offset: Offset(0, widget.showLabels ? 38 : 13.5),
+          child: _DropMarker(
+            label: widget.zoneName,
+            showLabel: widget.showLabels,
+          ),
         ),
       ),
+      // Pickup: the teal stop pin under the white "Pick up from" callout,
+      // like the rider map reference.
       Marker(
         point: pickupPoint,
-        width: widget.showLabels ? 150 : 38,
-        height: widget.showLabels ? 92 : 38,
-        alignment: Alignment.center,
-        child: _pin(
-          icon: o.kind == OrderKind.gas
-              ? Icons.local_gas_station_rounded
-              : o.kind == OrderKind.groceries
-              ? Icons.storefront_rounded
-              : o.kind == OrderKind.parcel
-              ? Icons.inventory_2_rounded
-              : Icons.restaurant_rounded,
-          label: pickupName,
-          filled: false,
-          compact: compact,
+        width: widget.showLabels ? 172 : 150,
+        height: widget.showLabels ? 110 : 98,
+        alignment: Alignment.topCenter,
+        child: Transform.translate(
+          offset: Offset(0, widget.showLabels ? 15 : 13.5),
+          child: _PickupMarker(
+            icon: pickupIcon,
+            label: pickupName,
+            compact: compact,
+          ),
         ),
       ),
       if (riderPoint != null)
@@ -204,7 +238,7 @@ class _TaskRouteMapState extends State<TaskRouteMap> {
             mapController: _map,
             options: MapOptions(
               initialCameraFit: _fitFor(route),
-              backgroundColor: const Color(0xFFEDF2EE),
+              backgroundColor: const Color(0xFFE5E4E0),
               interactionOptions: InteractionOptions(
                 flags: widget.interactive
                     ? InteractiveFlag.all & ~InteractiveFlag.rotate
@@ -215,45 +249,86 @@ class _TaskRouteMapState extends State<TaskRouteMap> {
             ),
             children: [
               TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                urlTemplate: kMapTileUrl,
                 userAgentPackageName: 'cm.nebst.app',
+                maxNativeZoom: 19,
+                maxZoom: 19,
                 tileDisplay: const TileDisplay.fadeIn(
                   duration: Duration(milliseconds: 180),
                 ),
                 tileBuilder: (context, tileWidget, tile) => ColorFiltered(
-                  colorFilter: const ColorFilter.matrix(kMapToneMatrix),
+                  colorFilter: const ColorFilter.matrix(_kRiderMapToneMatrix),
                   child: tileWidget,
                 ),
               ),
               PolylineLayer(
                 polylines: [
-                  Polyline(points: route, strokeWidth: 8, color: Colors.white),
                   Polyline(
                     points: route,
-                    strokeWidth: 4.5,
-                    color: kInkDark,
+                    strokeWidth: 6,
+                    color: Colors.white,
+                    strokeCap: StrokeCap.round,
+                    strokeJoin: StrokeJoin.round,
+                  ),
+                  Polyline(
+                    points: route,
+                    strokeWidth: 2.8,
+                    color: kRouteRemaining,
+                    strokeCap: StrokeCap.round,
+                    strokeJoin: StrokeJoin.round,
                   ),
                 ],
               ),
               MarkerLayer(markers: markers),
             ],
           ),
-          IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    kBrand.withValues(alpha: 0.05),
-                    Colors.white.withValues(alpha: 0.0),
-                    kBrand.withValues(alpha: 0.03),
-                  ],
+          // Tap layer for the compact preview. It sits under the buttons so
+          // each round button still gets its own tap.
+          if (widget.onTap != null)
+            Positioned.fill(
+              child: Semantics(
+                button: true,
+                label: 'Open route map to ${widget.zoneName}',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onTap,
+                  child: const SizedBox.expand(),
                 ),
               ),
             ),
+          // White round menu button (top-left) and bell (top-right), like
+          // the rider map reference.
+          if (widget.onTap != null) ...[
+            Positioned(
+              top: 8,
+              left: 8,
+              child: _RoundMapButton(
+                icon: Icons.menu_rounded,
+                tooltip: 'Open route map',
+                onTap: widget.onTap!,
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: _RoundMapButton(
+                icon: Icons.notifications_rounded,
+                tooltip: 'Task alerts',
+                onTap: () {},
+              ),
+            ),
+          ],
+          // White round recenter button (bottom-right).
+          Positioned(
+            right: 8,
+            bottom: 8,
+            child: _RoundMapButton(
+              icon: Icons.gps_fixed_rounded,
+              tooltip: 'Recenter map',
+              onTap: _recenter,
+            ),
           ),
-          // Route distance and rough ride time.
+          // Route distance chip (bottom-left) and map credit (bottom-centre).
           Positioned(
             left: 8,
             bottom: 8,
@@ -290,63 +365,28 @@ class _TaskRouteMapState extends State<TaskRouteMap> {
               ),
             ),
           ),
-          if (widget.onTap != null)
-            Positioned(
-              top: 8,
-              right: 8,
-              child: _MapChip(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.open_in_full_rounded, size: 10, color: kGreenDeep),
-                    SizedBox(width: 4),
-                    Text(
-                      'View route',
-                      style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        color: kGreenDeep,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          // Map credit.
           Positioned(
-            right: 6,
-            bottom: 7,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.82),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text(
-                '© OpenStreetMap contributors',
-                style: TextStyle(
-                  fontSize: 6.8,
-                  fontWeight: FontWeight.w600,
-                  color: kMuted,
+            left: 0,
+            right: 0,
+            bottom: 5,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.82),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  '© OpenStreetMap contributors',
+                  style: TextStyle(
+                    fontSize: 6.8,
+                    fontWeight: FontWeight.w600,
+                    color: kMuted,
+                  ),
                 ),
               ),
             ),
           ),
-          // Tap layer for the compact preview. The map itself takes pointer
-          // events, so this layer catches the tap and opens the route sheet.
-          if (widget.onTap != null)
-            Positioned.fill(
-              child: Semantics(
-                button: true,
-                label: 'Open route map to ${widget.zoneName}',
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onTap,
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -354,111 +394,237 @@ class _TaskRouteMapState extends State<TaskRouteMap> {
     return SizedBox(height: widget.height, child: map);
   }
 
-  Widget _pin({
-    required IconData icon,
-    required String label,
-    required bool filled,
-    required bool compact,
-  }) {
-    final circle = Container(
-      width: compact ? 28 : 34,
-      height: compact ? 28 : 34,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: filled ? kGreen : kSurface,
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: filled ? Colors.white : kInkDark,
-          width: filled ? 2.2 : 1.4,
+}
+
+/// Round map pin with a white ring and a soft shadow.
+class _MapPin extends StatelessWidget {
+  const _MapPin({
+    required this.icon,
+    required this.color,
+    required this.size,
+    this.iconSize,
+  });
+
+  final IconData icon;
+  final Color color;
+  final double size;
+  final double? iconSize;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: color,
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.white, width: 2.2),
+      boxShadow: [
+        BoxShadow(
+          color: kInkDark.withValues(alpha: 0.2),
+          blurRadius: 8,
+          offset: const Offset(0, 3),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: kInkDark.withValues(alpha: 0.18),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+      ],
+    ),
+    child: Icon(icon, size: iconSize ?? size * 0.5, color: Colors.white),
+  );
+}
+
+/// Pickup marker from the rider map reference: a white rounded callout that
+/// reads "Pick up from" and the shop name in teal, over a teal stop pin.
+class _PickupMarker extends StatelessWidget {
+  const _PickupMarker({
+    required this.icon,
+    required this.label,
+    required this.compact,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.bottomCenter,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 6.5 : 9,
+            vertical: compact ? 4 : 5,
           ),
-        ],
-      ),
-      child: Icon(
-        icon,
-        size: compact ? 14 : 16,
-        color: filled ? Colors.white : kInkDark,
-      ),
-    );
-    if (compact) {
-      return Align(
-        alignment: Alignment.center,
-        child: Transform.translate(offset: const Offset(0, 8), child: circle),
-      );
-    }
-    return Align(
-      alignment: Alignment.center,
-      child: Transform.translate(
-        offset: const Offset(0, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            circle,
-            const SizedBox(height: 3),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.95),
-                borderRadius: BorderRadius.circular(9),
-                boxShadow: [
-                  BoxShadow(
-                    color: kInkDark.withValues(alpha: 0.10),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+          decoration: BoxDecoration(
+            color: const Color(0xFFFCFCFC),
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: [
+              BoxShadow(
+                color: kInkDark.withValues(alpha: 0.16),
+                blurRadius: 7,
+                offset: const Offset(0, 2),
               ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 96),
-                child: Text(
+            ],
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: compact ? 120 : 158),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Pick up from',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: compact ? 7.4 : 8.6,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF6B7280),
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 8.8,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: compact ? 9.3 : 10.8,
                     fontWeight: FontWeight.w800,
-                    color: kInkDark,
+                    color: _kRiderTeal,
+                    height: 1.2,
                   ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        _MapPin(
+          icon: icon,
+          color: _kRiderTeal,
+          size: compact ? 27 : 30,
+          iconSize: compact ? 13 : 15,
+        ),
+      ],
+    ),
+  );
+}
+
+/// Drop-off home pin: a green circle, with its zone name on the full route
+/// sheet.
+class _DropMarker extends StatelessWidget {
+  const _DropMarker({required this.label, required this.showLabel});
+
+  final String label;
+  final bool showLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final pin = _MapPin(
+      icon: Icons.home_rounded,
+      color: kGreen,
+      size: showLabel ? 30 : 27,
+      iconSize: showLabel ? 15 : 13,
+    );
+    if (!showLabel) {
+      return Align(alignment: Alignment.bottomCenter, child: pin);
+    }
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          pin,
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFCFCFC),
+              borderRadius: BorderRadius.circular(9),
+              boxShadow: [
+                BoxShadow(
+                  color: kInkDark.withValues(alpha: 0.14),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 100),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 8.8,
+                  fontWeight: FontWeight.w800,
+                  color: kInkDark,
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Emerald two-wheeler dot for the rider's live GPS point.
+/// Teal navigation dot for the rider's live GPS point.
 class _RiderDot extends StatelessWidget {
   const _RiderDot();
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Container(
-      width: 28,
-      height: 28,
-      decoration: BoxDecoration(
-        color: kGreen,
-        shape: BoxShape.circle,
-        border: Border.all(color: Colors.white, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: kBrand.withValues(alpha: 0.35),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+  Widget build(BuildContext context) => const Center(
+    child: _MapPin(
+      icon: Icons.navigation_rounded,
+      color: _kRiderTeal,
+      size: 28,
+      iconSize: 14,
+    ),
+  );
+}
+
+/// White round map button from the rider map reference.
+class _RoundMapButton extends StatelessWidget {
+  const _RoundMapButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: tooltip,
+    child: Tooltip(
+      message: tooltip,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFCFCFC),
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: kInkDark.withValues(alpha: 0.16),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: const Icon(
-        Icons.two_wheeler_rounded,
-        size: 13,
-        color: Colors.white,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Icon(icon, size: 17, color: const Color(0xFF1F2937)),
+          ),
+        ),
       ),
     ),
   );
@@ -621,13 +787,7 @@ class _RiderRouteSheet extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _StopRow(
-                          icon: order.kind == OrderKind.gas
-                              ? Icons.local_gas_station_rounded
-                              : order.kind == OrderKind.groceries
-                              ? Icons.storefront_rounded
-                              : order.kind == OrderKind.parcel
-                              ? Icons.inventory_2_rounded
-                              : Icons.restaurant_rounded,
+                          icon: _pickupKindIcon(order.kind),
                           color: kInkDark,
                           background: kCard,
                           label: 'PICKUP',

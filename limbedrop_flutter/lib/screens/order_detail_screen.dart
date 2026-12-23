@@ -572,7 +572,7 @@ class _TrackingSheet extends StatelessWidget {
                 const SizedBox(height: 10),
                 const Center(
                   child: Text(
-                    'Map data © OpenStreetMap contributors • Tiles © Esri, HERE, Garmin',
+                    'Map data © OpenStreetMap contributors',
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     style: TextStyle(

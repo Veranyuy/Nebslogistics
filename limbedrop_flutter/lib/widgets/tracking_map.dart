@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -10,16 +11,26 @@ import 'package:latlong2/latlong.dart';
 
 import '../data.dart';
 import '../theme.dart';
-import 'common.dart';
 
-// Gentle tone matrix still used by the rider task map (kept here so that
-// screen keeps its pale street look).
-const kMapToneMatrix = <double>[
-  0.4878, 0.5107, 0.0516, 0, 4,
-  0.1518, 0.8467, 0.0516, 0, 4,
-  0.1518, 0.5107, 0.3876, 0, 4,
+// Light tone matrix for the street tiles, matched to the tracking reference:
+// neutral near-white land (#F2F2F2), white roads, pale mint parks (#CDEBD8),
+// pale blue water (#A4D4E4), soft gray labels and pale peach main roads.
+const _kMapToneMatrix = <double>[
+  1.0393, -0.0589, -0.2079, 0, 55.5,
+  0.2081, 0.5644, -0.063, 0, 73.0,
+  0.0335, 0.3602, 0.3201, 0, 79.0,
   0, 0, 0, 1, 0,
 ];
+
+/// Key-free street tiles used by the tracking map and the rider task map.
+const kMapTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+// Route colours taken from the reference tracking map: a steel blue-gray road
+// line for the part still to ride, and a dark green line for the part already
+// covered by the courier.
+const kRouteRemaining = Color(0xFF7389A6);
+const _kRouteTraveled = Color(0xFF1F4A3D);
+const _kMarkerInk = Color(0xFF0B0B0B);
 
 // ---- Limbe coordinates (real places, WGS84) -------------------------------
 
@@ -638,7 +649,7 @@ class _TrackingMapState extends State<TrackingMap>
   /// Bottom padding matched to the sheet height so the whole route sits in
   /// the map area visible above the sheet.
   EdgeInsets _fitPadding(double height, double topInset) {
-    final top = topInset + 88;
+    final top = topInset + 64;
     final bottom = math.min(
       _sheetPx(height) + 24,
       math.max(92.0, height - top - 150),
@@ -678,7 +689,6 @@ class _TrackingMapState extends State<TrackingMap>
         final o = widget.order;
         final cancelled = o.isCancelled;
         final delivered = o.isDelivered && !cancelled;
-        final live = widget.live && !delivered && !cancelled;
         final now = DateTime.now();
         final route = _route;
         final pickupPoint = route.first;
@@ -709,50 +719,75 @@ class _TrackingMapState extends State<TrackingMap>
           dropLabel = 'Dropoff by ${clock(etaTime.millisecondsSinceEpoch)}';
         }
 
-        // Cased route: dark emerald casing under the bright #16A34A line,
-        // both drawn with rounded caps and joins.
+        // Route like the reference: a white road casing, the steel blue-gray
+        // line still to ride, and a dark green line for the part the courier
+        // has already covered.
+        final remainingColor = cancelled
+            ? const Color(0xFFCBD5E1)
+            : kRouteRemaining;
+        final traveledColor = cancelled ? kMuted : _kRouteTraveled;
         final polylines = <Polyline>[
-          Polyline(
-            points: route,
-            strokeWidth: 7,
-            color: cancelled ? const Color(0xFFCBD5E1) : kGreenDeep,
-            strokeCap: StrokeCap.round,
-            strokeJoin: StrokeJoin.round,
-          ),
-          Polyline(
-            points: route,
-            strokeWidth: 4.5,
-            color: cancelled ? kMuted : const Color(0xFF16A34A),
-            strokeCap: StrokeCap.round,
-            strokeJoin: StrokeJoin.round,
-          ),
+          if (route.length >= 2)
+            Polyline(
+              points: route,
+              strokeWidth: 9,
+              color: Colors.white,
+              strokeCap: StrokeCap.round,
+              strokeJoin: StrokeJoin.round,
+            ),
+          if (split.remaining.length >= 2)
+            Polyline(
+              points: split.remaining,
+              strokeWidth: 5,
+              color: remainingColor,
+              strokeCap: StrokeCap.round,
+              strokeJoin: StrokeJoin.round,
+            ),
+          if (split.traveled.length >= 2)
+            Polyline(
+              points: split.traveled,
+              strokeWidth: 5,
+              color: traveledColor,
+              strokeCap: StrokeCap.round,
+              strokeJoin: StrokeJoin.round,
+            ),
         ];
 
         final markers = <Marker>[
-          // Restaurant / depot pickup thumbnail above the pickup point.
+          // Restaurant / depot photo floating above the pickup point.
           Marker(
             point: pickupPoint,
-            width: 48,
-            height: 48,
+            width: 54,
+            height: 54,
             child: Transform.translate(
-              offset: const Offset(0, -46),
+              offset: const Offset(0, -48),
               child: _PickupThumb(asset: pickupThumbFor(o)),
             ),
           ),
-          // Destination pin with dark ETA callout.
+          // Small green stop dot at the pickup point on the route.
+          Marker(
+            point: pickupPoint,
+            width: 18,
+            height: 18,
+            child: const _PickupDot(),
+          ),
+          // Destination marker: dark dot under the black Dropoff by bubble.
           Marker(
             point: dropPoint,
-            width: 150,
-            height: 96,
+            width: 168,
+            height: 92,
             alignment: Alignment.bottomCenter,
-            child: _DropoffMarker(label: dropLabel),
+            child: Transform.translate(
+              offset: const Offset(0, 8),
+              child: _DropoffMarker(label: dropLabel),
+            ),
           ),
-          // Courier motorcycle marker gliding along the route.
+          // Courier motorcycle silhouette at the end of the traveled route.
           if (!delivered && !cancelled)
             Marker(
               point: courierPoint,
-              width: 72,
-              height: 72,
+              width: 46,
+              height: 46,
               child: const _CourierBadge(),
             ),
         ];
@@ -778,22 +813,19 @@ class _TrackingMapState extends State<TrackingMap>
                 maxZoom: 19,
               ),
               children: [
-                // Key-free street tiles (Esri World Street Map) with the app's
-                // pale tone filter, like the rider task map. Streets and place
-                // names stay readable inland where the gray base is blank, and
-                // the emerald route still reads clearly like Bolt / Uber Eats.
+                // Key-free OpenStreetMap street tiles with the reference
+                // tone: near-white land, white roads, pale mint parks, pale
+                // blue water and pale peach main roads.
                 TileLayer(
-                  urlTemplate:
-                      'https://server.arcgisonline.com/ArcGIS/rest/services/'
-                      'World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+                  urlTemplate: kMapTileUrl,
                   userAgentPackageName: 'cm.nebst.app',
-                  maxNativeZoom: 16,
+                  maxNativeZoom: 19,
                   maxZoom: 19,
                   tileDisplay: const TileDisplay.fadeIn(
                     duration: Duration(milliseconds: 150),
                   ),
                   tileBuilder: (context, tileWidget, tile) => ColorFiltered(
-                    colorFilter: const ColorFilter.matrix(kMapToneMatrix),
+                    colorFilter: const ColorFilter.matrix(_kMapToneMatrix),
                     child: tileWidget,
                   ),
                 ),
@@ -801,56 +833,14 @@ class _TrackingMapState extends State<TrackingMap>
                 MarkerLayer(markers: markers),
               ],
             ),
-            // Soft top fade so the top controls stay readable on the map.
-            IgnorePointer(
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: Container(
-                  height: topInset + 92,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.white.withValues(alpha: 0.62),
-                        Colors.white.withValues(alpha: 0.0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // Top-left back button and top-center order pill.
+            // Top-left back button, like the reference tracking map.
             Positioned(
               top: topInset + 12,
               left: 14,
-              right: 14,
-              child: SizedBox(
-                height: 40,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _MapRoundButton(
-                        icon: Icons.arrow_back_rounded,
-                        tooltip: 'Back to Orders',
-                        onTap: widget.onBack,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 48),
-                      child: _TopPill(
-                        label: delivered
-                            ? 'Order #${o.id} • Delivered'
-                            : cancelled
-                            ? 'Order #${o.id} • Cancelled'
-                            : 'Order #${o.id} • Live tracking',
-                        live: live,
-                      ),
-                    ),
-                  ],
-                ),
+              child: _MapRoundButton(
+                icon: Icons.arrow_back_rounded,
+                tooltip: 'Back to Orders',
+                onTap: widget.onBack,
               ),
             ),
             // Map buttons float just above the sheet edge. When the sheet is
@@ -946,24 +936,25 @@ class _TrackingMapState extends State<TrackingMap>
   }
 }
 
-/// Circular thumbnail of the restaurant / depot shown at the pickup point.
+/// Circular photo of the restaurant / depot, like the round pickup photo in
+/// the reference map (white ring, soft shadow, sits above the pickup dot).
 class _PickupThumb extends StatelessWidget {
   const _PickupThumb({required this.asset});
   final String asset;
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 42,
-    height: 42,
+    width: 46,
+    height: 46,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       color: kSurface,
-      border: Border.all(color: Colors.white, width: 2.5),
+      border: Border.all(color: Colors.white, width: 3),
       boxShadow: [
         BoxShadow(
-          color: kInkDark.withValues(alpha: 0.24),
+          color: kInkDark.withValues(alpha: 0.22),
           blurRadius: 10,
-          offset: const Offset(0, 4),
+          offset: const Offset(0, 3),
         ),
       ],
     ),
@@ -975,7 +966,7 @@ class _PickupThumb extends StatelessWidget {
           color: kGreenSoft,
           child: Icon(
             Icons.storefront_rounded,
-            size: 18,
+            size: 20,
             color: kGreenDeep,
           ),
         ),
@@ -984,181 +975,151 @@ class _PickupThumb extends StatelessWidget {
   );
 }
 
-/// Destination pin with a dark ETA callout bubble above it.
+/// Small dark green stop dot with a white centre at the pickup point.
+class _PickupDot extends StatelessWidget {
+  const _PickupDot();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        border: Border.all(color: _kRouteTraveled, width: 3),
+      ),
+    ),
+  );
+}
+
+/// Destination marker from the reference map: a black rounded bubble that
+/// reads "Dropoff by" over the bold time, a small pointer, and a dark ring dot
+/// that sits on the drop-off point.
 class _DropoffMarker extends StatelessWidget {
   const _DropoffMarker({required this.label});
   final String label;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.bottomCenter,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: BoxDecoration(
-            color: kInkDark,
-            borderRadius: BorderRadius.circular(11),
-            boxShadow: [
-              BoxShadow(
-                color: kInkDark.withValues(alpha: 0.28),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-              height: 1.1,
-            ),
-          ),
-        ),
-        const SizedBox(height: 2),
-        SizedBox(
-          width: 40,
-          height: 42,
-          child: Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              Icon(
-                Icons.location_on_rounded,
-                size: 42,
-                color: kGreen,
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 9),
-                child: Icon(Icons.home_rounded, size: 13, color: Colors.white),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// Courier motorcycle badge with a soft pulsing halo, centred on the courier.
-class _CourierBadge extends StatefulWidget {
-  const _CourierBadge();
-
-  @override
-  State<_CourierBadge> createState() => _CourierBadgeState();
-}
-
-class _CourierBadgeState extends State<_CourierBadge>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1700),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _pulse,
-    builder: (context, child) {
-      final t = _pulse.value;
-      final halo = 34 + 24 * t;
-      return Stack(
-        alignment: Alignment.center,
+  Widget build(BuildContext context) {
+    final isEta = label.startsWith('Dropoff by ');
+    final time = isEta ? label.substring('Dropoff by '.length) : label;
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: halo,
-            height: halo,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: kBrand.withValues(alpha: 0.28 * (1 - t)),
-            ),
-          ),
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.98),
+              color: _kMarkerInk,
+              borderRadius: BorderRadius.circular(6),
               boxShadow: [
                 BoxShadow(
-                  color: kInkDark.withValues(alpha: 0.22),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
+                  color: _kMarkerInk.withValues(alpha: 0.22),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
                 ),
               ],
             ),
+            child: isEta
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Dropoff by',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                          height: 1.15,
+                          letterSpacing: 0.1,
+                        ),
+                      ),
+                      Text(
+                        time,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          height: 1.15,
+                        ),
+                      ),
+                    ],
+                  )
+                : Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      height: 1.15,
+                    ),
+                  ),
           ),
+          // Small pointer under the bubble.
+          CustomPaint(
+            size: const Size(10, 5),
+            painter: _CaretPainter(_kMarkerInk),
+          ),
+          const SizedBox(height: 4),
+          // Dark ring dot on the drop-off point.
           Container(
-            width: 38,
-            height: 38,
+            width: 14,
+            height: 14,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: kGreen,
-              border: Border.all(color: Colors.white, width: 2.5),
-              boxShadow: [
-                BoxShadow(
-                  color: kBrand.withValues(alpha: 0.35),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.two_wheeler_rounded,
-              size: 19,
               color: Colors.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: _kMarkerInk, width: 4),
             ),
           ),
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
-class _TopPill extends StatelessWidget {
-  const _TopPill({required this.label, required this.live});
-  final String label;
-  final bool live;
+class _CaretPainter extends CustomPainter {
+  const _CaretPainter(this.color);
+  final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.97),
-      borderRadius: BorderRadius.circular(22),
-      boxShadow: [
-        BoxShadow(
-          color: kInkDark.withValues(alpha: 0.12),
-          blurRadius: 12,
-          offset: const Offset(0, 4),
-        ),
-      ],
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (live) ...[const PulsingDot(size: 6), const SizedBox(width: 6)],
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              color: kInkDark,
-              letterSpacing: -0.1,
-            ),
-          ),
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final path = ui.Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width / 2, size.height)
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CaretPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// Dark green motorcycle silhouette that rides along the route, like the
+/// courier icon on the reference tracking map.
+class _CourierBadge extends StatelessWidget {
+  const _CourierBadge();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Icon(
+      Icons.two_wheeler_rounded,
+      size: 32,
+      color: _kRouteTraveled,
+      shadows: [
+        Shadow(
+          color: Colors.white.withValues(alpha: 0.95),
+          blurRadius: 4,
         ),
       ],
     ),
