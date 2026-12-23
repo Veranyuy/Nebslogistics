@@ -10,6 +10,35 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/tracking_map.dart';
 
+/// The next few turn instructions from the real road route, based on how far
+/// the courier has already moved along it.
+List<({IconData icon, String text, String distance})> _nextDirections(
+  RoadRoute? route,
+  double progress,
+) {
+  if (route == null || route.steps.isEmpty) return const [];
+  final next = <({IconData icon, String text, String distance})>[];
+  for (final step in route.steps) {
+    if (step.startProgress <= progress + 0.002) continue;
+    final meters = next.isEmpty
+        ? (step.startProgress - progress).clamp(0.0, 1.0) * route.meters
+        : step.meters;
+    next.add((
+      icon: step.icon,
+      text: step.instruction,
+      distance: _metersLabel(meters),
+    ));
+    if (next.length == 3) break;
+  }
+  return next;
+}
+
+String _metersLabel(double meters) {
+  if (meters < 15) return '';
+  if (meters < 1000) return '${(meters / 10).round() * 10} m';
+  return '${(meters / 1000).toStringAsFixed(1)} km';
+}
+
 String _initials(String name) {
   final parts = name
       .trim()
@@ -35,6 +64,7 @@ class OrderDetailScreen extends StatefulWidget {
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
   RoadRoute? _routeInfo;
   double _remainingMeters = 0;
+  double _progress = 0;
   DateTime? _etaDeadline;
   final ValueNotifier<double> _sheetHeight = ValueNotifier<double>(0);
   final ValueNotifier<bool> _mapExpanded = ValueNotifier<bool>(false);
@@ -72,6 +102,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     setState(() {
       _routeInfo = info.route;
       _remainingMeters = info.remainingMeters;
+      _progress = info.progress;
       _etaDeadline = deadline;
     });
   }
@@ -170,6 +201,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final distanceMeters = _remainingMeters > 0
         ? _remainingMeters
         : (_routeInfo?.meters ?? 0);
+    final directions = _nextDirections(_routeInfo, _progress);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -218,6 +250,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   steps: steps,
                   deadline: deadline,
                   distanceMeters: distanceMeters,
+                  directions: directions,
                   bottomInset: bottomInset,
                   onAdvance: order.isLive && !app.liveMode
                       ? () => app.advance(order.id)
@@ -248,6 +281,7 @@ class _TrackingSheet extends StatelessWidget {
     required this.steps,
     required this.deadline,
     required this.distanceMeters,
+    required this.directions,
     required this.bottomInset,
     required this.onAdvance,
     required this.onMessage,
@@ -264,6 +298,7 @@ class _TrackingSheet extends StatelessWidget {
   final List<(String, String, String)> steps;
   final DateTime deadline;
   final double distanceMeters;
+  final List<({IconData icon, String text, String distance})> directions;
   final double bottomInset;
   final VoidCallback? onAdvance;
   final VoidCallback onMessage;
@@ -430,6 +465,78 @@ class _TrackingSheet extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
+                ],
+                if (!delivered && !cancelled && directions.isNotEmpty) ...[
+                  const CapsLabel('DIRECTIONS'),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: kCard,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: kLine),
+                    ),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < directions.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 30,
+                                  height: 30,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: i == 0
+                                        ? kGreenSoft
+                                        : kSurface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: kLine),
+                                  ),
+                                  child: Icon(
+                                    directions[i].icon,
+                                    size: 16,
+                                    color: i == 0 ? kGreenDeep : kMuted,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    directions[i].text,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: i == 0
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: i == 0 ? kInkDark : kMuted,
+                                      height: 1.25,
+                                    ),
+                                  ),
+                                ),
+                                if (directions[i].distance.isNotEmpty) ...[
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    directions[i].distance,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: i == 0 ? kGreenDeep : kMuted,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                 ],
                 const CapsLabel('ORDER PROGRESS'),
                 const SizedBox(height: 8),

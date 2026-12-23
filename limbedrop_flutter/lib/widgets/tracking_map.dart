@@ -28,7 +28,7 @@ const kMapTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 // Route colours taken from the reference tracking map: a steel blue-gray road
 // line for the part still to ride, and a dark green line for the part already
 // covered by the courier.
-const kRouteRemaining = Color(0xFF7389A6);
+const kRouteRemaining = Color(0xFF16A34A);
 const _kRouteTraveled = Color(0xFF1F4A3D);
 const _kMarkerInk = Color(0xFF0B0B0B);
 
@@ -303,10 +303,40 @@ LatLng? _orderGpsPoint(OrderModel o) {
 // ---- Road route (OSRM) ----------------------------------------------------
 
 class RoadRoute {
-  const RoadRoute(this.points, this.meters, {this.durationSeconds = 0});
+  const RoadRoute(
+    this.points,
+    this.meters, {
+    this.durationSeconds = 0,
+    this.steps = const [],
+  });
   final List<LatLng> points;
   final double meters;
   final double durationSeconds;
+
+  /// Turn-by-turn instructions from the same OSRM response, in travel order.
+  final List<RouteStep> steps;
+}
+
+/// One turn-by-turn step of the road route, taken from the OSRM `steps`.
+class RouteStep {
+  const RouteStep({
+    required this.instruction,
+    required this.meters,
+    required this.startProgress,
+    required this.icon,
+  });
+
+  /// Simple English line such as "Turn left onto Foncha Street".
+  final String instruction;
+
+  /// Length of this step in metres.
+  final double meters;
+
+  /// Where this step starts along the route, 0 (pickup) to 1 (drop-off).
+  final double startProgress;
+
+  /// Icon for the maneuver: left arrow, right arrow, flag, and so on.
+  final IconData icon;
 }
 
 /// Live route snapshot reported to the tracking sheet: the full road route
@@ -380,7 +410,164 @@ RoadRoute? _parseRoadRoute(String body) {
     pts,
     dist is num ? dist.toDouble() : polylineMeters(pts),
     durationSeconds: dur is num ? dur.toDouble() : 0,
+    steps: _parseRouteSteps(first['legs']),
   );
+}
+
+/// Reads the OSRM `legs[].steps[]` list into simple turn instructions.
+List<RouteStep> _parseRouteSteps(Object? legs) {
+  if (legs is! List) return const [];
+  final rawSteps = <({String text, IconData icon, double meters})>[];
+  for (final leg in legs) {
+    final legSteps = leg is Map ? leg['steps'] : null;
+    if (legSteps is! List) continue;
+    for (final raw in legSteps) {
+      if (raw is! Map) continue;
+      final maneuver = raw['maneuver'] is Map
+          ? raw['maneuver'] as Map
+          : const <String, Object?>{};
+      final type = (maneuver['type'] as String? ?? '').toLowerCase();
+      final modifier = (maneuver['modifier'] as String? ?? '').toLowerCase();
+      final name = (raw['name'] as String? ?? '').trim();
+      final ref = (raw['ref'] as String? ?? '').trim();
+      final road = name.isNotEmpty ? name : ref;
+      final exit = maneuver['exit'];
+      final distance = raw['distance'];
+      final step = _stepInstruction(
+        type,
+        modifier,
+        road,
+        exit is num ? exit.toInt() : null,
+      );
+      if (step.text.isEmpty) continue;
+      rawSteps.add((
+        text: step.text,
+        icon: step.icon,
+        meters: distance is num && distance > 0 ? distance.toDouble() : 0,
+      ));
+    }
+  }
+  final total = rawSteps.fold<double>(0, (sum, s) => sum + s.meters);
+  if (rawSteps.isEmpty || total <= 0) return const [];
+  final steps = <RouteStep>[];
+  var covered = 0.0;
+  for (final s in rawSteps) {
+    steps.add(
+      RouteStep(
+        instruction: s.text,
+        meters: s.meters,
+        startProgress: (covered / total).clamp(0.0, 1.0),
+        icon: s.icon,
+      ),
+    );
+    covered += s.meters;
+  }
+  return steps;
+}
+
+/// Turns one OSRM maneuver into a short English line and a matching icon.
+({String text, IconData icon}) _stepInstruction(
+  String type,
+  String modifier,
+  String road,
+  int? exit,
+) {
+  final onto = road.isEmpty ? '' : ' onto $road';
+  IconData turnIcon(String dir) => switch (dir) {
+    'left' => Icons.turn_left_rounded,
+    'slight left' => Icons.turn_slight_left_rounded,
+    'sharp left' => Icons.turn_sharp_left_rounded,
+    'right' => Icons.turn_right_rounded,
+    'slight right' => Icons.turn_slight_right_rounded,
+    'sharp right' => Icons.turn_sharp_right_rounded,
+    'uturn' => Icons.u_turn_left_rounded,
+    _ => Icons.straight_rounded,
+  };
+  String turnWord(String dir) => switch (dir) {
+    'left' => 'Turn left',
+    'slight left' => 'Bear left',
+    'sharp left' => 'Turn sharp left',
+    'right' => 'Turn right',
+    'slight right' => 'Bear right',
+    'sharp right' => 'Turn sharp right',
+    'uturn' => 'Make a U-turn',
+    _ => 'Continue straight',
+  };
+  switch (type) {
+    case 'depart':
+      return (
+        text: road.isEmpty ? 'Start your trip' : 'Start on $road',
+        icon: Icons.navigation_rounded,
+      );
+    case 'arrive':
+      return (text: 'Arrive at drop-off', icon: Icons.flag_rounded);
+    case 'turn':
+      return (text: '${turnWord(modifier)}$onto', icon: turnIcon(modifier));
+    case 'end of road':
+      final right = modifier.contains('right');
+      return (
+        text: right
+            ? 'At the end of the road, turn right$onto'
+            : 'At the end of the road, turn left$onto',
+        icon: right ? Icons.turn_right_rounded : Icons.turn_left_rounded,
+      );
+    case 'fork':
+      if (modifier.contains('right')) {
+        return (
+          text: 'Keep right$onto',
+          icon: Icons.turn_slight_right_rounded,
+        );
+      }
+      if (modifier.contains('left')) {
+        return (
+          text: 'Keep left$onto',
+          icon: Icons.turn_slight_left_rounded,
+        );
+      }
+      return (text: 'Keep straight$onto', icon: Icons.straight_rounded);
+    case 'merge':
+      return (text: 'Merge$onto', icon: Icons.alt_route_rounded);
+    case 'on ramp':
+      return (text: 'Take the ramp$onto', icon: Icons.alt_route_rounded);
+    case 'off ramp':
+      return (text: 'Take the exit$onto', icon: Icons.alt_route_rounded);
+    case 'roundabout':
+    case 'rotary':
+    case 'roundabout turn':
+      return (
+        text: exit != null && exit > 0
+            ? 'At the roundabout, take exit $exit$onto'
+            : 'Go around the roundabout$onto',
+        icon: Icons.rotate_left_rounded,
+      );
+    case 'exit roundabout':
+    case 'exit rotary':
+      return (
+        text: 'Exit the roundabout$onto',
+        icon: Icons.rotate_left_rounded,
+      );
+    case 'new name':
+    case 'continue':
+    case 'notification':
+      if (modifier.contains('right')) {
+        return (
+          text: 'Keep right$onto',
+          icon: Icons.turn_slight_right_rounded,
+        );
+      }
+      if (modifier.contains('left')) {
+        return (
+          text: 'Keep left$onto',
+          icon: Icons.turn_slight_left_rounded,
+        );
+      }
+      return (text: 'Continue$onto', icon: Icons.straight_rounded);
+    default:
+      return (
+        text: road.isEmpty ? 'Continue' : 'Continue onto $road',
+        icon: Icons.straight_rounded,
+      );
+  }
 }
 
 /// Thumbnail shown on the restaurant / depot pickup marker.
@@ -439,6 +626,7 @@ class _TrackingMapState extends State<TrackingMap>
     with SingleTickerProviderStateMixin {
   final MapController _map = MapController();
   List<LatLng> _route = const [_halfMile, _limbeCentre];
+  List<RouteStep> _steps = const [];
   double _meters = 0;
   double _durationSeconds = 0;
   String _routeKey = '';
@@ -536,6 +724,7 @@ class _TrackingMapState extends State<TrackingMap>
     _routeKey = key;
     final fallback = fallbackRoute(from, to);
     _route = fallback;
+    _steps = const [];
     _meters = polylineMeters(fallback);
     _durationSeconds = _fallbackSeconds(_meters);
     _loadingRoute = true;
@@ -564,6 +753,7 @@ class _TrackingMapState extends State<TrackingMap>
         _loadingRoute = false;
         if (info != null) {
           _route = info.points;
+          _steps = info.steps;
           _meters = info.meters;
           _durationSeconds = info.durationSeconds > 0
               ? info.durationSeconds
@@ -633,7 +823,12 @@ class _TrackingMapState extends State<TrackingMap>
         : (1 - progress).clamp(0.0, 1.0);
     widget.onTracking?.call(
       TrackingInfo(
-        route: RoadRoute(_route, _meters, durationSeconds: _durationSeconds),
+        route: RoadRoute(
+          _route,
+          _meters,
+          durationSeconds: _durationSeconds,
+          steps: _steps,
+        ),
         progress: progress,
         remainingSeconds: _durationSeconds * remainingFraction,
         remainingMeters: _meters * remainingFraction,
@@ -719,9 +914,9 @@ class _TrackingMapState extends State<TrackingMap>
           dropLabel = 'Dropoff by ${clock(etaTime.millisecondsSinceEpoch)}';
         }
 
-        // Route like the reference: a white road casing, the steel blue-gray
-        // line still to ride, and a dark green line for the part the courier
-        // has already covered.
+        // Route line: a white road casing, an emerald green line still to
+        // ride, and a dark green line for the part the courier has already
+        // covered.
         final remainingColor = cancelled
             ? const Color(0xFFCBD5E1)
             : kRouteRemaining;

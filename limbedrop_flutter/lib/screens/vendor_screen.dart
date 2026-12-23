@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -61,18 +62,65 @@ class _VendorScreenState extends State<VendorScreen> {
   PageController? _page;
   final ScrollController _strip = ScrollController();
   final GlobalKey _stripKey = GlobalKey();
+  final GlobalKey _menuKey = GlobalKey();
   final Map<String, GlobalKey> _pillKeys = {};
   final Set<String> _favorites = {};
+  Timer? _autoTimer;
+  bool _touching = false;
 
   List<Vendor> _featured = const [];
   String _tab = 'Popular';
   String _category = 'All';
 
   @override
+  void initState() {
+    super.initState();
+    _scheduleAuto();
+  }
+
+  @override
   void dispose() {
+    _autoTimer?.cancel();
     _page?.dispose();
     _strip.dispose();
     super.dispose();
+  }
+
+  /// Restarts the gentle auto-advance timer (one slide every 4.5 seconds).
+  void _scheduleAuto() {
+    _autoTimer?.cancel();
+    _autoTimer = Timer(const Duration(milliseconds: 4500), _autoTick);
+  }
+
+  void _autoTick() {
+    if (!mounted) return;
+    if (!_touching) _advanceAuto();
+    _scheduleAuto();
+  }
+
+  /// Moves the hero slider to the next slide, wrapping back to the first.
+  void _advanceAuto() {
+    final page = _page;
+    if (page == null || !page.hasClients || _featured.length < 2) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final current = (page.page ?? 0).round().clamp(0, _featured.length - 1);
+    final next = (current + 1) % _featured.length;
+    page.animateToPage(
+      next,
+      duration: const Duration(milliseconds: 460),
+      curve: Curves.easeInOutCubic,
+    );
+  }
+
+  /// Pauses the timer while the user touches or swipes the banner.
+  void _pauseAuto() {
+    _touching = true;
+    _autoTimer?.cancel();
+  }
+
+  void _resumeAuto() {
+    _touching = false;
+    _scheduleAuto();
   }
 
   /// The featured food partners in showcase order. The active vendor is
@@ -115,6 +163,23 @@ class _VendorScreenState extends State<VendorScreen> {
     }
     final id = v.id;
     WidgetsBinding.instance.addPostFrameCallback((_) => _revealPill(id));
+    _scheduleAuto();
+  }
+
+  /// Tapping the banner opens the featured vendor and brings its menu in view.
+  void _openSlide(AppState state, int index) {
+    if (index < 0 || index >= _featured.length) return;
+    _selectVendor(state, _featured[index], index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _menuKey.currentContext;
+      if (!mounted || ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeOutCubic,
+        alignment: 0.08,
+      );
+    });
   }
 
   void _selectVendor(AppState state, Vendor v, int index) {
@@ -225,7 +290,7 @@ class _VendorScreenState extends State<VendorScreen> {
     final vendor = state.vendor;
     var activeIndex = _featured.indexWhere((v) => v.id == vendor.id);
     if (activeIndex < 0) activeIndex = 0;
-    _page ??= PageController(viewportFraction: 0.92, initialPage: activeIndex);
+    _page ??= PageController(viewportFraction: 1.0, initialPage: activeIndex);
 
     // Tab dishes only. The category chips narrow this list further.
     final tabDishes = _tab == 'Local Dishes'
@@ -256,79 +321,111 @@ class _VendorScreenState extends State<VendorScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ---- Featured billboard carousel ----
-          SizedBox(
-            height: 256,
-            child: Stack(
+          // ---- Hero slider: one full-width banner at a time ----
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 0),
+            child: Column(
               children: [
-                Positioned.fill(
-                  child: ScrollConfiguration(
-                    behavior: const _DragScrollBehavior(),
-                    child: PageView.builder(
-                      controller: _page,
-                      itemCount: _featured.length,
-                      onPageChanged: (i) => _onPageChanged(state, i),
-                      itemBuilder: (context, i) => _BillboardSlide(
-                        vendor: _featured[i],
-                        active: i == activeIndex,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: topInset + 12,
-                  left: 26,
-                  right: 26,
-                  child: Row(
-                    children: [
-                      _GlassCircleButton(
-                        icon: Icons.arrow_back_rounded,
-                        tooltip: 'Back to Home',
-                        onTap: state.backHome,
-                      ),
-                      const Spacer(),
-                      _GlassCircleButton(
-                        icon: Icons.share_rounded,
-                        tooltip: 'Share ${vendor.name}',
-                        onTap: () => _share(vendor),
-                      ),
-                      const SizedBox(width: 8),
-                      _GlassCircleButton(
-                        icon: isFavorite
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        color: isFavorite ? _favoriteRed : kInkDark,
-                        tooltip: isFavorite
-                            ? 'Remove ${vendor.name} from favorites'
-                            : 'Save ${vendor.name} to favorites',
-                        onTap: () => _toggleFavorite(vendor),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: kInkDark.withValues(alpha: 0.16),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-          ),
-          // ---- Pagination dots ----
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < _featured.length; i++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: i == activeIndex ? 20 : 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: i == activeIndex
-                          ? kBrand
-                          : const Color(0xFFCBD5E1),
-                      borderRadius: BorderRadius.circular(4),
+                  child: SizedBox(
+                    height: 180,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: ScrollConfiguration(
+                              behavior: const _DragScrollBehavior(),
+                              child: Listener(
+                                onPointerDown: (_) => _pauseAuto(),
+                                onPointerUp: (_) => _resumeAuto(),
+                                onPointerCancel: (_) => _resumeAuto(),
+                                child: PageView.builder(
+                                  controller: _page,
+                                  itemCount: _featured.length,
+                                  onPageChanged: (i) =>
+                                      _onPageChanged(state, i),
+                                  itemBuilder: (context, i) => _HeroSlide(
+                                    vendor: _featured[i],
+                                    onTap: () => _openSlide(state, i),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: 10,
+                            left: 10,
+                            child: _GlassCircleButton(
+                              icon: Icons.arrow_back_rounded,
+                              tooltip: 'Back to Home',
+                              onTap: state.backHome,
+                            ),
+                          ),
+                          Positioned(
+                            top: 10,
+                            right: 10,
+                            child: Row(
+                              children: [
+                                _GlassCircleButton(
+                                  icon: Icons.share_rounded,
+                                  tooltip: 'Share ${vendor.name}',
+                                  onTap: () => _share(vendor),
+                                ),
+                                const SizedBox(width: 8),
+                                _GlassCircleButton(
+                                  icon: isFavorite
+                                      ? Icons.favorite_rounded
+                                      : Icons.favorite_border_rounded,
+                                  color: isFavorite ? _favoriteRed : kInkDark,
+                                  tooltip: isFavorite
+                                      ? 'Remove ${vendor.name} from favorites'
+                                      : 'Save ${vendor.name} to favorites',
+                                  onTap: () => _toggleFavorite(vendor),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
+                ),
+                // ---- Pagination dots just below the banner ----
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < _featured.length; i++)
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 240),
+                          curve: Curves.easeOutCubic,
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          width: i == activeIndex ? 18 : 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: i == activeIndex
+                                ? kBrand
+                                : const Color(
+                                    0xFF94A3B8,
+                                  ).withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -413,6 +510,7 @@ class _VendorScreenState extends State<VendorScreen> {
           ),
           // ---- Menu tabs ----
           Padding(
+            key: _menuKey,
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
             child: Row(
               children: [
@@ -561,170 +659,162 @@ class _VendorScreenState extends State<VendorScreen> {
   }
 }
 
-/// One photo slide of the billboard carousel.
-class _BillboardSlide extends StatelessWidget {
-  const _BillboardSlide({required this.vendor, required this.active});
+/// One full-width slide of the Explore hero slider: a food photo, a dark
+/// gradient for readable text, the featured vendor name and a View menu pill.
+class _HeroSlide extends StatelessWidget {
+  const _HeroSlide({required this.vendor, required this.onTap});
   final Vendor vendor;
-  final bool active;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => AnimatedScale(
-    scale: active ? 1.0 : 0.96,
-    alignment: Alignment.centerLeft,
-    duration: const Duration(milliseconds: 240),
-    curve: Curves.easeOutCubic,
-    child: Padding(
-      padding: const EdgeInsets.only(right: 10),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.asset(
-              vendor.img,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.high,
-            ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.0, 0.3, 0.55, 1.0],
-                  colors: [
-                    Color(0x4D000000),
-                    Color(0x00000000),
-                    Color(0x14000000),
-                    Color(0x99000000),
-                  ],
-                ),
+  Widget build(BuildContext context) => Material(
+    color: kInkDark,
+    child: InkWell(
+      onTap: onTap,
+      splashColor: Colors.white.withValues(alpha: 0.08),
+      highlightColor: Colors.white.withValues(alpha: 0.04),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            vendor.img,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.high,
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0.0, 0.30, 0.55, 1.0],
+                colors: [
+                  Color(0x59000000),
+                  Color(0x00000000),
+                  Color(0x33000000),
+                  Color(0xD9000000),
+                ],
               ),
             ),
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 12,
-              child: _SlideInfoPill(vendor: vendor),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// Frosted glass pill on the photo: name, rating and the swipe hint.
-class _SlideInfoPill extends StatelessWidget {
-  const _SlideInfoPill({required this.vendor});
-  final Vendor vendor;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(18),
-    child: BackdropFilter(
-      filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.84),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.94),
-            width: 1,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: kInkDark.withValues(alpha: 0.12),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+          Positioned(
+            left: 14,
+            right: 14,
+            bottom: 12,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    vendor.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: kInkDark,
-                      letterSpacing: -0.2,
-                      height: 1.2,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
+                    horizontal: 8,
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: kGreenSoft,
+                    color: kBrand,
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.star_rounded, size: 11, color: kBrand),
-                      const SizedBox(width: 2),
-                      Text(
-                        vendor.rating.toStringAsFixed(1),
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: kGreenDeep,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Row(
-              children: [
-                const Icon(
-                  Icons.location_on_rounded,
-                  size: 11,
-                  color: kBrand,
-                ),
-                const SizedBox(width: 2),
-                Flexible(
-                  child: Text(
-                    '${vendor.zone}, Limbe',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: kMuted,
+                  child: const Text(
+                    'Featured partner',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      letterSpacing: 0.2,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                const Icon(Icons.swipe_rounded, size: 12, color: kGreenDeep),
-                const SizedBox(width: 3),
-                const Text(
-                  'Swipe to explore',
-                  style: TextStyle(
-                    fontSize: 9.6,
+                const SizedBox(height: 6),
+                Text(
+                  vendor.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 17,
                     fontWeight: FontWeight.w800,
-                    color: kGreenDeep,
-                    letterSpacing: 0.1,
+                    color: Colors.white,
+                    letterSpacing: -0.2,
+                    height: 1.15,
                   ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 13,
+                            color: Color(0xFFFBBF24),
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            vendor.rating.toStringAsFixed(1),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              '${vendor.zone}, Limbe',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFE2E8F0),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: kInkDark.withValues(alpha: 0.20),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'View menu',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: kGreenDeep,
+                            ),
+                          ),
+                          SizedBox(width: 3),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 12,
+                            color: kGreenDeep,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
