@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -19,16 +22,9 @@ String _initials(String name) {
   return (first + second).toUpperCase();
 }
 
-int _statusStep(OrderStatus status) => switch (status) {
-  OrderStatus.confirmed => 0,
-  OrderStatus.assigned => 1,
-  OrderStatus.sourcing => 1,
-  OrderStatus.enRoute => 2,
-  OrderStatus.delivered => 3,
-};
-
-/// Uber Eats-style live tracking: map header with route, ETA headline,
-/// horizontal status bar, courier card and order details.
+/// Bolt Food / Uber Eats style live tracking: full-screen light map behind a
+/// draggable bottom sheet. The map frames the active street corridor; the
+/// sheet holds status, ETA countdown, courier card and order details.
 class OrderDetailScreen extends StatefulWidget {
   const OrderDetailScreen({super.key});
 
@@ -38,10 +34,46 @@ class OrderDetailScreen extends StatefulWidget {
 
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
   RoadRoute? _routeInfo;
+  double _remainingMeters = 0;
+  DateTime? _etaDeadline;
+  final ValueNotifier<double> _sheetHeight = ValueNotifier<double>(0);
+  final ValueNotifier<bool> _mapExpanded = ValueNotifier<bool>(false);
+  final DraggableScrollableController _sheet =
+      DraggableScrollableController();
 
-  void _onRouteInfo(RoadRoute info) {
+  static const double _sheetMin = 0.16;
+  static const double _sheetInitial = 0.44;
+  static const double _sheetMax = 0.88;
+
+  @override
+  void dispose() {
+    _sheetHeight.dispose();
+    _mapExpanded.dispose();
+    _sheet.dispose();
+    super.dispose();
+  }
+
+  /// Quick toggle: collapse the sheet to show the map, or open full details.
+  void _toggleMap() {
+    if (!_sheet.isAttached) return;
+    final collapse = _sheet.size > 0.3;
+    _sheet.animateTo(
+      collapse ? _sheetMin : _sheetMax,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _onTracking(TrackingInfo info) {
     if (!mounted) return;
-    setState(() => _routeInfo = info);
+    final deadline = DateTime.now().add(
+      Duration(milliseconds: (info.remainingSeconds * 1000).round()),
+    );
+    setState(() {
+      _routeInfo = info.route;
+      _remainingMeters = info.remainingMeters;
+      _etaDeadline = deadline;
+    });
   }
 
   Future<void> _open(String url) async {
@@ -115,73 +147,171 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ('Completed', 'Handed over to you', clock(completedAt)),
     ];
 
-    final items = order.vendorAmountXaf;
     final live = order.isLive && !order.isCancelled;
-    final routeSeconds = _routeInfo?.durationSeconds ?? 0;
-    final etaMin = routeSeconds > 0
-        ? (routeSeconds / 60).ceil().clamp(1, 999)
-        : ((order.placedAt + 21 * 60000 - DateTime.now().millisecondsSinceEpoch) /
-                  60000)
-              .round()
-              .clamp(3, 45);
-    final stepIndex = order.isCancelled ? 0 : _statusStep(order.status);
     final headline = order.isCancelled
         ? 'Order cancelled'
         : order.isDelivered
         ? 'Delivered'
         : switch (order.status) {
             OrderStatus.confirmed => 'Order confirmed',
-            OrderStatus.assigned => 'Rider assigned',
-            OrderStatus.sourcing => 'Preparing your order',
-            OrderStatus.enRoute => 'Your rider is on the way',
+            OrderStatus.assigned => 'Preparing',
+            OrderStatus.sourcing => 'Preparing',
+            OrderStatus.enRoute => 'On the way',
             OrderStatus.delivered => 'Delivered',
           };
-    final sub = order.isCancelled
-        ? 'Cancelled at ${clock(order.cancelledAt!)}'
-        : order.isDelivered
-        ? 'Handed over at ${clock(delivered ?? order.placedAt)}'
-        : 'Arriving in $etaMin min • ${zone.name}';
+    final fallbackDeadline = DateTime.now().add(
+      Duration(
+        seconds: (_routeInfo?.durationSeconds ?? 0) > 0
+            ? _routeInfo!.durationSeconds.round()
+            : 9 * 60,
+      ),
+    );
+    final deadline = _etaDeadline ?? fallbackDeadline;
+    final distanceMeters = _remainingMeters > 0
+        ? _remainingMeters
+        : (_routeInfo?.meters ?? 0);
 
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        TrackingMap(
-          order: order,
-          zoneName: zone.name,
-          live: live,
-          onRouteInfo: _onRouteInfo,
-          onBack: () => app.open(AppScreen.orders),
-        ),
-        Transform.translate(
-          offset: const Offset(0, -22),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: kSurface,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final bottomInset = MediaQuery.paddingOf(context).bottom;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            TrackingMap(
+              order: order,
+              zoneName: zone.name,
+              live: live,
+              onBack: () => app.open(AppScreen.orders),
+              sheetHeight: _sheetHeight,
+              mapExpanded: _mapExpanded,
+              onToggleMap: _toggleMap,
+              onTracking: _onTracking,
             ),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-            child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD8E0E8),
-                    borderRadius: BorderRadius.circular(2),
+            NotificationListener<DraggableScrollableNotification>(
+              onNotification: (n) {
+                final px = (n.extent * height).clamp(0.0, height);
+                _mapExpanded.value = n.extent <= 0.27;
+                if ((px - _sheetHeight.value).abs() > 0.5) {
+                  // Update after layout so the recenter button and map fit
+                  // see the new sheet height without rebuilding mid-layout.
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _sheetHeight.value = px;
+                  });
+                }
+                return false;
+              },
+              child: DraggableScrollableSheet(
+                controller: _sheet,
+                initialChildSize: _sheetInitial,
+                minChildSize: _sheetMin,
+                maxChildSize: _sheetMax,
+                snap: true,
+                builder: (context, scrollController) => _TrackingSheet(
+                  scrollController: scrollController,
+                  order: order,
+                  zoneName: zone.name,
+                  live: live,
+                  delivered: order.isDelivered && !order.isCancelled,
+                  cancelled: order.isCancelled,
+                  headline: headline,
+                  steps: steps,
+                  deadline: deadline,
+                  distanceMeters: distanceMeters,
+                  bottomInset: bottomInset,
+                  onAdvance: order.isLive && !app.liveMode
+                      ? () => app.advance(order.id)
+                      : null,
+                  onMessage: () => _open(
+                    'https://wa.me/237675221100?text=${Uri.encodeComponent('Track ${order.id} live: ${app.trackingLink(order.id)}')}',
                   ),
+                  onCall: () => _open('tel:+237675221100'),
                 ),
               ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _TrackingSheet extends StatelessWidget {
+  const _TrackingSheet({
+    required this.scrollController,
+    required this.order,
+    required this.zoneName,
+    required this.live,
+    required this.delivered,
+    required this.cancelled,
+    required this.headline,
+    required this.steps,
+    required this.deadline,
+    required this.distanceMeters,
+    required this.bottomInset,
+    required this.onAdvance,
+    required this.onMessage,
+    required this.onCall,
+  });
+
+  final ScrollController scrollController;
+  final OrderModel order;
+  final String zoneName;
+  final bool live;
+  final bool delivered;
+  final bool cancelled;
+  final String headline;
+  final List<(String, String, String)> steps;
+  final DateTime deadline;
+  final double distanceMeters;
+  final double bottomInset;
+  final VoidCallback? onAdvance;
+  final VoidCallback onMessage;
+  final VoidCallback onCall;
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = Container(
+      decoration: BoxDecoration(
+        color: kSurface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        boxShadow: [
+          BoxShadow(
+            color: kInkDark.withValues(alpha: 0.14),
+            blurRadius: 26,
+            offset: const Offset(0, -6),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListView(
+        controller: scrollController,
+        padding: EdgeInsets.zero,
+        physics: const ClampingScrollPhysics(),
+        children: [
+          // Pill drag handle.
+          Center(
+            child: Container(
+              width: 42,
+              height: 4.5,
+              margin: const EdgeInsets.only(top: 10, bottom: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFD8E0E8),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (cancelled || delivered)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
                           headline,
                           style: const TextStyle(
                             fontSize: 22,
@@ -191,315 +321,529 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                             height: 1.15,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          sub,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: kMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  StateTag(order),
-                ],
-              ),
-              const SizedBox(height: 14),
-              _StepBar(
-                stepIndex: stepIndex,
-                cancelled: order.isCancelled,
-              ),
-              if (order.delayed) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF4E5),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFF2C98A)),
-                  ),
-                  child: Text(
-                    order.delayNote ?? delayNotice,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF8A4B08),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 14),
-              // ---- Courier card ----
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: kSurface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: kLine),
-                  boxShadow: [
-                    BoxShadow(
-                      color: kBrand.withValues(alpha: 0.06),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                    BoxShadow(
-                      color: kInkDark.withValues(alpha: 0.03),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      alignment: Alignment.center,
-                      decoration: const BoxDecoration(
-                        color: kGreenSoft,
-                        shape: BoxShape.circle,
                       ),
-                      child: Text(
-                        _initials(order.rider),
+                      const SizedBox(width: 10),
+                      StateTag(order),
+                    ],
+                  )
+                else ...[
+                  // Crisp ETA header: big delivery time with a small label, so
+                  // it stays readable when the sheet is half closed.
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        clock(deadline.millisecondsSinceEpoch),
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: 25,
                           fontWeight: FontWeight.w800,
-                          color: kGreenDeep,
+                          color: kInkDark,
+                          letterSpacing: -0.8,
+                          height: 1.05,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            order.rider,
+                      const SizedBox(width: 8),
+                      const Flexible(
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            'Estimated delivery',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: kInkDark,
-                              height: 1.25,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            order.kind == OrderKind.parcel
-                                ? 'NEBS T courier • motorcycle'
-                                : 'Your NEBS T courier • motorcycle',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w500,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
                               color: kMuted,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    _CourierButton(
-                      icon: Icons.chat_rounded,
-                      tooltip: 'Message on WhatsApp',
-                      onTap: () => _open(
-                        'https://wa.me/237675221100?text=${Uri.encodeComponent('Track ${order.id} live: ${app.trackingLink(order.id)}')}',
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _CourierButton(
-                      icon: Icons.phone_rounded,
-                      tooltip: 'Call courier',
-                      onTap: () => _open('tel:+237675221100'),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              // ---- Order details ----
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: kSurface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: kLine),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Order details',
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: kInkDark,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
                         ),
-                        Text(
-                          'Order #${order.id}',
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          headline,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: kMuted,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: kGreenDeep,
+                            letterSpacing: -0.1,
                           ),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 8),
+                      StateTag(order),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 4),
+                if (cancelled)
+                  Text(
+                    'Cancelled at ${clock(order.cancelledAt ?? order.placedAt)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: kMuted,
                     ),
-                    const SizedBox(height: 6),
-                    for (final line in order.lines)
-                      _SumRow(
-                        label:
-                            '${line.qty > 1 ? '${line.qty} × ' : ''}${line.name}',
-                        value: xaf(line.price * line.qty),
+                  )
+                else if (delivered)
+                  Text(
+                    'Handed over at ${clock(order.deliveredAt ?? order.placedAt)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: kMuted,
+                    ),
+                  )
+                else
+                  _EtaLine(
+                    deadline: deadline,
+                    distanceMeters: distanceMeters,
+                    zoneName: zoneName,
+                  ),
+                const SizedBox(height: 12),
+                if (order.delayed) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF4E5),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFF2C98A)),
+                    ),
+                    child: Text(
+                      order.delayNote ?? delayNotice,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF8A4B08),
                       ),
-                    if (order.note != null)
-                      _SumRow(
-                        label: 'Details',
-                        value: order.note!,
-                        muted: true,
-                        block: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                const CapsLabel('ORDER PROGRESS'),
+                const SizedBox(height: 8),
+                for (var i = 0; i < steps.length; i++)
+                  _TimelineStep(
+                    label: steps[i].$1,
+                    detail: steps[i].$2,
+                    time: steps[i].$3,
+                    reached:
+                        i < order.status.index ||
+                        (order.isDelivered && i <= order.status.index),
+                    active:
+                        i == order.status.index &&
+                        !order.isDelivered &&
+                        !order.isCancelled,
+                    last: i == steps.length - 1,
+                  ),
+                if (order.cancelledAt != null) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFDECEC),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Order cancelled at ${clock(order.cancelledAt!)}.',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: kRed,
+                        fontWeight: FontWeight.w500,
                       ),
-                    if (order.landmark != null)
-                      _SumRow(
-                        label: 'Landmark',
-                        value: order.landmark!,
-                        muted: true,
-                        block: true,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                // ---- Courier card ----
+                Container(
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: kSurface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: kLine),
+                    boxShadow: [
+                      BoxShadow(
+                        color: kBrand.withValues(alpha: 0.06),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
                       ),
-                    if (order.phone != null)
-                      _SumRow(
-                        label: 'Contact',
-                        value: order.phone!,
-                        muted: true,
-                        block: true,
+                      BoxShadow(
+                        color: kInkDark.withValues(alpha: 0.03),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
                       ),
-                    _SumRow(label: 'Vendor / Item Amount', value: xaf(items)),
-                    const Divider(height: 18, color: kLine),
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'NEBS T Delivery Fee',
-                            style: TextStyle(fontSize: 11.5, color: kMuted),
-                          ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(
+                          color: kGreenSoft,
+                          shape: BoxShape.circle,
                         ),
-                        Text(
-                          xaf(order.deliveryFeeXaf),
+                        child: Text(
+                          _initials(order.rider),
                           style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: kInk,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: kGreenDeep,
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Total to pay',
-                            style: TextStyle(fontSize: 11.5, color: kMuted),
-                          ),
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              xaf(order.totalXaf),
+                              order.rider,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 21,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w800,
-                                color: kGreenDeep,
+                                color: kInkDark,
+                                height: 1.25,
                               ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
-                              order.payment.label,
+                              'NEBS T courier • motorcycle',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 10,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w500,
                                 color: kMuted,
                               ),
                             ),
                           ],
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 6),
+                      _CourierButton(
+                        icon: Icons.chat_rounded,
+                        tooltip: 'Message on WhatsApp',
+                        onTap: onMessage,
+                      ),
+                      const SizedBox(width: 8),
+                      _CourierButton(
+                        icon: Icons.phone_rounded,
+                        tooltip: 'Call courier',
+                        onTap: onCall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // ---- Expandable order details ----
+                _OrderDetailsCard(order: order),
+                if (live && onAdvance != null) ...[
+                  const SizedBox(height: 4),
+                  Center(
+                    child: TextButton(
+                      onPressed: onAdvance,
+                      child: const Text(
+                        'Advance delivery step (demo)',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: kMuted,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                const Center(
+                  child: Text(
+                    'Map data © OpenStreetMap contributors • Tiles © Esri, HERE, Garmin',
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w500,
+                      color: kMuted,
+                    ),
+                  ),
+                ),
+                SizedBox(height: bottomInset + 22),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    // Let mouse users drag the sheet and scroll its contents on web as well.
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(
+        dragDevices: const {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.mouse,
+          PointerDeviceKind.stylus,
+          PointerDeviceKind.trackpad,
+        },
+      ),
+      child: sheet,
+    );
+  }
+}
+
+/// Live ETA countdown line: minutes left and road distance from OSRM.
+class _EtaLine extends StatefulWidget {
+  const _EtaLine({
+    required this.deadline,
+    required this.distanceMeters,
+    required this.zoneName,
+  });
+  final DateTime deadline;
+  final double distanceMeters;
+  final String zoneName;
+
+  @override
+  State<_EtaLine> createState() => _EtaLineState();
+}
+
+class _EtaLineState extends State<_EtaLine> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.deadline.difference(DateTime.now());
+    final mins = left.inSeconds <= 0 ? 0 : (left.inSeconds / 60).ceil();
+    final arrive = mins <= 0 ? 'Arriving now' : 'Arriving in $mins min';
+    final meters = widget.distanceMeters;
+    final dist = meters <= 0
+        ? ''
+        : meters >= 1000
+        ? ' • ${(meters / 1000).toStringAsFixed(1)} km'
+        : ' • ${meters.round()} m';
+    return Text(
+      '$arrive$dist • ${widget.zoneName}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: kMuted,
+      ),
+    );
+  }
+}
+
+/// Expandable "Order details" card inside the scrollable sheet.
+class _OrderDetailsCard extends StatefulWidget {
+  const _OrderDetailsCard({required this.order});
+  final OrderModel order;
+
+  @override
+  State<_OrderDetailsCard> createState() => _OrderDetailsCardState();
+}
+
+class _OrderDetailsCardState extends State<_OrderDetailsCard> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final order = widget.order;
+    return Container(
+      decoration: BoxDecoration(
+        color: kSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: kLine),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Semantics(
+            button: true,
+            label: 'Order details',
+            child: InkWell(
+              onTap: () => setState(() => _open = !_open),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: kGreenSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.receipt_long_rounded,
+                        size: 15,
+                        color: kGreenDeep,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Order details',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: kInkDark,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'Order #${order.id}',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: kMuted,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    AnimatedRotation(
+                      turns: _open ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      child: const Icon(
+                        Icons.expand_more_rounded,
+                        size: 20,
+                        color: kMuted,
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
-              const CapsLabel('ORDER UPDATES'),
-              const SizedBox(height: 8),
-              for (var i = 0; i < steps.length; i++)
-                _TimelineStep(
-                  label: steps[i].$1,
-                  detail: steps[i].$2,
-                  time: steps[i].$3,
-                  reached:
-                      i < order.status.index ||
-                      (order.isDelivered && i <= order.status.index),
-                  active:
-                      i == order.status.index &&
-                      !order.isDelivered &&
-                      !order.isCancelled,
-                  last: i == steps.length - 1,
-                ),
-              if (order.cancelledAt != null) ...[
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFDECEC),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    'Order cancelled at ${clock(order.cancelledAt!)}.',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: kRed,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-              if (order.isLive && !app.liveMode) ...[
-                const SizedBox(height: 4),
-                Center(
-                  child: TextButton(
-                    onPressed: () => app.advance(order.id),
-                    child: const Text(
-                      'Advance delivery step (demo)',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: kMuted,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: kBottomNavHeight + 24),
-            ],
             ),
           ),
-        ),
-      ],
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _open
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Divider(height: 1, color: kLine),
+                        const SizedBox(height: 8),
+                        for (final line in order.lines)
+                          _SumRow(
+                            label:
+                                '${line.qty > 1 ? '${line.qty} × ' : ''}${line.name}',
+                            value: xaf(line.price * line.qty),
+                          ),
+                        if (order.note != null)
+                          _SumRow(
+                            label: 'Notes',
+                            value: order.note!,
+                            muted: true,
+                            block: true,
+                          ),
+                        if (order.landmark != null)
+                          _SumRow(
+                            label: 'Landmark',
+                            value: order.landmark!,
+                            muted: true,
+                            block: true,
+                          ),
+                        if (order.phone != null)
+                          _SumRow(
+                            label: 'Contact',
+                            value: order.phone!,
+                            muted: true,
+                            block: true,
+                          ),
+                        _SumRow(
+                          label: 'Vendor / Item Amount',
+                          value: xaf(order.vendorAmountXaf),
+                        ),
+                        const Divider(height: 18, color: kLine),
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'NEBS T Delivery Fee',
+                                style: TextStyle(fontSize: 11.5, color: kMuted),
+                              ),
+                            ),
+                            Text(
+                              xaf(order.deliveryFeeXaf),
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: kInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Total to pay',
+                                style: TextStyle(fontSize: 11.5, color: kMuted),
+                              ),
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  xaf(order.totalXaf),
+                                  style: const TextStyle(
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w800,
+                                    color: kGreenDeep,
+                                  ),
+                                ),
+                                Text(
+                                  order.payment.label,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: kMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -534,102 +878,6 @@ class _CourierButton extends StatelessWidget {
         ),
       ),
     ),
-  );
-}
-
-/// Horizontal status steps: Confirmed, Preparing, On the way, Delivered.
-class _StepBar extends StatelessWidget {
-  const _StepBar({required this.stepIndex, required this.cancelled});
-  final int stepIndex;
-  final bool cancelled;
-
-  static const _steps = [
-    (Icons.receipt_long_rounded, 'Confirmed'),
-    (Icons.restaurant_rounded, 'Preparing'),
-    (Icons.two_wheeler_rounded, 'On the way'),
-    (Icons.home_rounded, 'Delivered'),
-  ];
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (var i = 0; i < _steps.length; i++)
-        Expanded(
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: i == 0
-                            ? Colors.transparent
-                            : (stepIndex >= i && !cancelled ? kBrand : kLine),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  Container(
-                    width: 34,
-                    height: 34,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: stepIndex >= i && !cancelled ? kGreen : kSurface,
-                      border: Border.all(
-                        color: stepIndex >= i && !cancelled ? kGreen : kLine,
-                        width: 1.5,
-                      ),
-                      boxShadow: i == stepIndex && !cancelled
-                          ? [
-                              BoxShadow(
-                                color: kBrand.withValues(alpha: 0.30),
-                                spreadRadius: 4,
-                                blurRadius: 0,
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Icon(
-                      _steps[i].$1,
-                      size: 16,
-                      color: stepIndex >= i && !cancelled
-                          ? Colors.white
-                          : kMuted,
-                    ),
-                  ),
-                  Expanded(
-                    child: Container(
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: i == _steps.length - 1
-                            ? Colors.transparent
-                            : (stepIndex > i && !cancelled ? kBrand : kLine),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 5),
-              Text(
-                _steps[i].$2,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 9.2,
-                  fontWeight: i == stepIndex
-                      ? FontWeight.w800
-                      : FontWeight.w600,
-                  color: i == stepIndex ? kGreenDeep : kMuted,
-                ),
-              ),
-            ],
-          ),
-        ),
-    ],
   );
 }
 
@@ -799,7 +1047,7 @@ class _TimelineStep extends StatelessWidget {
                     height: 1.35,
                   ),
                 ),
-                if (reached) ...[
+                if (reached || active) ...[
                   const SizedBox(height: 2),
                   Text(
                     detail,
@@ -814,17 +1062,22 @@ class _TimelineStep extends StatelessWidget {
             ),
           ),
         ),
-        if (reached || active)
-          Align(
-            alignment: Alignment.topRight,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 2, left: 6),
-              child: Text(
-                time,
-                style: const TextStyle(fontSize: 10, color: kMuted),
+        Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2, left: 6),
+            child: Text(
+              time,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: reached || active
+                    ? FontWeight.w700
+                    : FontWeight.w500,
+                color: reached || active ? kInk : kMuted,
               ),
             ),
           ),
+        ),
       ],
     ),
   );

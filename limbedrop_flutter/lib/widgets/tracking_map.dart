@@ -1,8 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
@@ -11,9 +12,8 @@ import '../data.dart';
 import '../theme.dart';
 import 'common.dart';
 
-// Saturation 0.32 with a small brightness lift: turns the standard OSM tiles
-// into pale roads, soft green parks and muted water, close to the calm street
-// map style used by Uber Eats.
+// Gentle tone matrix still used by the rider task map (kept here so that
+// screen keeps its pale street look).
 const kMapToneMatrix = <double>[
   0.4878, 0.5107, 0.0516, 0, 4,
   0.1518, 0.8467, 0.0516, 0, 4,
@@ -298,6 +298,21 @@ class RoadRoute {
   final double durationSeconds;
 }
 
+/// Live route snapshot reported to the tracking sheet: the full road route
+/// plus how much time and distance the courier still has to go.
+class TrackingInfo {
+  const TrackingInfo({
+    required this.route,
+    required this.progress,
+    required this.remainingSeconds,
+    required this.remainingMeters,
+  });
+  final RoadRoute route;
+  final double progress;
+  final double remainingSeconds;
+  final double remainingMeters;
+}
+
 final Map<String, RoadRoute> _routeCache = {};
 
 Future<RoadRoute?> fetchRoadRoute(LatLng from, LatLng to) async {
@@ -324,6 +339,8 @@ Future<RoadRoute?> fetchRoadRoute(LatLng from, LatLng to) async {
     final geometry = first['geometry'];
     final coords = geometry is Map ? geometry['coordinates'] : null;
     if (coords is! List) return null;
+    // Every [lng, lat] pair becomes LatLng(lat, lng) so the line follows each
+    // real road bend from OSRM with no straight shortcuts.
     final pts = <LatLng>[];
     for (final c in coords) {
       if (c is List && c.length >= 2 && c[0] is num && c[1] is num) {
@@ -347,12 +364,25 @@ Future<RoadRoute?> fetchRoadRoute(LatLng from, LatLng to) async {
   }
 }
 
+/// Thumbnail shown on the restaurant / depot pickup marker.
+String pickupThumbFor(OrderModel o) {
+  if (o.kind == OrderKind.gas) return 'assets/img/gas/tradex.jpg';
+  if (o.kind == OrderKind.parcel) return 'assets/img/parcel.jpg';
+  final p = o.pickup.toLowerCase();
+  if (o.kind == OrderKind.groceries || p.contains('bota')) {
+    return 'assets/img/vendors/bota-market.jpg';
+  }
+  if (p.contains('down beach')) return 'assets/img/vendors/down-beach.jpg';
+  if (p.contains('nama')) return 'assets/img/vendors/nama.jpg';
+  return 'assets/img/vendors/half-mile.jpg';
+}
+
 // ---- Tracking map widget --------------------------------------------------
 
-/// Real street map for the tracking screen: OpenStreetMap tiles, the driving
-/// route from OSRM, pickup and drop-off pins, and a courier badge. While the
-/// order is on the way the badge follows the rider's live GPS point; without
-/// GPS it moves along the route by time and status as a fallback.
+/// Full-screen live tracking map, built like the Bolt Food / Uber Eats
+/// tracking map: clean light street tiles, a cased emerald route that hugs
+/// every real road, a pickup thumbnail, a destination pin with a dark ETA
+/// callout and a courier marker that glides along the route.
 class TrackingMap extends StatefulWidget {
   const TrackingMap({
     super.key,
@@ -360,48 +390,59 @@ class TrackingMap extends StatefulWidget {
     required this.zoneName,
     required this.live,
     required this.onBack,
-    this.onRouteInfo,
-    this.height = 296,
-    this.bottomRadius = 0,
+    required this.sheetHeight,
+    required this.mapExpanded,
+    required this.onToggleMap,
+    this.onTracking,
   });
 
   final OrderModel order;
   final String zoneName;
   final bool live;
   final VoidCallback onBack;
-  final ValueChanged<RoadRoute>? onRouteInfo;
-  final double height;
-  final double bottomRadius;
+
+  /// Current height of the draggable sheet in logical pixels. The map uses it
+  /// to frame the route above the sheet and to keep the recenter button just
+  /// above the sheet edge.
+  final ValueNotifier<double> sheetHeight;
+
+  /// True when the sheet is collapsed and the map fills the screen. Drives the
+  /// Expand / Show details toggle next to the recenter button.
+  final ValueListenable<bool> mapExpanded;
+  final VoidCallback onToggleMap;
+  final ValueChanged<TrackingInfo>? onTracking;
 
   @override
   State<TrackingMap> createState() => _TrackingMapState();
 }
 
-class _TrackingMapState extends State<TrackingMap> {
+class _TrackingMapState extends State<TrackingMap>
+    with SingleTickerProviderStateMixin {
   final MapController _map = MapController();
   List<LatLng> _route = const [_halfMile, _limbeCentre];
   double _meters = 0;
   double _durationSeconds = 0;
   String _routeKey = '';
   bool _loadingRoute = true;
-  Timer? _ticker;
+  Ticker? _ticker;
+  Duration _lastTick = Duration.zero;
 
-  // Live GPS marker, eased from the old point to each new fix.
-  LatLng? _gpsTarget;
-  LatLng? _gpsFrom;
-  DateTime _gpsStarted = DateTime.fromMillisecondsSinceEpoch(0);
+  // Smooth courier progress along the route, eased toward the live GPS point
+  // (or the time-based fallback when no GPS has arrived yet).
+  double _displayedProgress = 0;
+  bool _progressInit = false;
+  int _lastReportMs = 0;
+
+  // Last layout size, so the initial fit and the recenter button use the same
+  // padding that matches the visible map area above the sheet.
+  double _viewHeight = 0;
+  double _topInset = 0;
 
   @override
   void initState() {
     super.initState();
     _prepareRoute();
     _syncTicker();
-    final gps = _orderGpsPoint(widget.order);
-    if (gps != null) {
-      _gpsTarget = gps;
-      _gpsFrom = gps;
-      _gpsStarted = DateTime.now();
-    }
   }
 
   @override
@@ -409,48 +450,17 @@ class _TrackingMapState extends State<TrackingMap> {
     super.didUpdateWidget(oldWidget);
     _prepareRoute();
     _syncTicker();
-    _syncGps();
-  }
-
-  void _syncGps() {
-    final target = _orderGpsPoint(widget.order);
-    if (target == null) {
-      _gpsTarget = null;
-      _gpsFrom = null;
-      return;
+    if (!identical(oldWidget.order, widget.order)) {
+      _lastReportMs = 0;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reportTracking());
     }
-    if (_gpsTarget == null) {
-      _gpsTarget = target;
-      _gpsFrom = target;
-      _gpsStarted = DateTime.now();
-      return;
-    }
-    if (target == _gpsTarget) return;
-    final now = DateTime.now();
-    _gpsFrom = _gpsShownAt(now) ?? target;
-    _gpsTarget = target;
-    _gpsStarted = now;
-  }
-
-  LatLng? _gpsShownAt(DateTime now) {
-    final target = _gpsTarget;
-    if (target == null) return null;
-    final from = _gpsFrom ?? target;
-    final t =
-        ((now.millisecondsSinceEpoch - _gpsStarted.millisecondsSinceEpoch) /
-                1400)
-            .clamp(0.0, 1.0);
-    if (t >= 1) return target;
-    final e = 1 - (1 - t) * (1 - t);
-    return LatLng(
-      from.latitude + (target.latitude - from.latitude) * e,
-      from.longitude + (target.longitude - from.longitude) * e,
-    );
   }
 
   @override
   void dispose() {
-    _ticker?.cancel();
+    _ticker?.stop();
+    _ticker?.dispose();
+    _ticker = null;
     _map.dispose();
     super.dispose();
   }
@@ -460,14 +470,40 @@ class _TrackingMapState extends State<TrackingMap> {
     final moving =
         widget.live &&
         !o.isCancelled &&
+        !o.isDelivered &&
         o.status == OrderStatus.enRoute;
     if (moving) {
-      _ticker ??= Timer.periodic(const Duration(milliseconds: 250), (_) {
-        if (mounted) setState(() {});
-      });
+      _ticker ??= createTicker(_onTick)..start();
     } else {
-      _ticker?.cancel();
+      _ticker?.stop();
+      _ticker?.dispose();
       _ticker = null;
+      _lastTick = Duration.zero;
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final dt = _lastTick == Duration.zero
+        ? 0.016
+        : ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.0, 0.25);
+    _lastTick = elapsed;
+    if (!mounted) return;
+    final now = DateTime.now();
+    final target = _targetProgress(now);
+    if (!_progressInit) {
+      _displayedProgress = target;
+      _progressInit = true;
+    } else {
+      // Ease toward the newest GPS position so the marker glides on roads.
+      final k = (dt * 2.4).clamp(0.02, 0.6);
+      final next = _displayedProgress + (target - _displayedProgress) * k;
+      _displayedProgress = (next - target).abs() < 0.0002 ? target : next;
+    }
+    setState(() {});
+    final ms = now.millisecondsSinceEpoch;
+    if (_lastReportMs == 0 || ms - _lastReportMs > 900) {
+      _lastReportMs = ms;
+      _reportTracking();
     }
   }
 
@@ -484,13 +520,24 @@ class _TrackingMapState extends State<TrackingMap> {
     _meters = polylineMeters(fallback);
     _durationSeconds = _fallbackSeconds(_meters);
     _loadingRoute = true;
+    _progressInit = false;
+    _displayedProgress = 0;
+    _lastReportMs = 0;
     final fallbackInfo = RoadRoute(
       fallback,
       _meters,
       durationSeconds: _durationSeconds,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && key == _routeKey) widget.onRouteInfo?.call(fallbackInfo);
+      if (!mounted || key != _routeKey) return;
+      widget.onTracking?.call(
+        TrackingInfo(
+          route: fallbackInfo,
+          progress: _currentProgress(DateTime.now()),
+          remainingSeconds: fallbackInfo.durationSeconds,
+          remainingMeters: fallbackInfo.meters,
+        ),
+      );
     });
     fetchRoadRoute(from, to).then((info) {
       if (!mounted || key != _routeKey) return;
@@ -502,18 +549,16 @@ class _TrackingMapState extends State<TrackingMap> {
           _durationSeconds = info.durationSeconds > 0
               ? info.durationSeconds
               : _fallbackSeconds(info.meters);
+          _progressInit = false;
+          _displayedProgress = 0;
         }
       });
       if (info != null) {
-        final roadInfo = RoadRoute(
-          _route,
-          _meters,
-          durationSeconds: _durationSeconds,
-        );
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
+          if (!mounted || key != _routeKey) return;
           _fitRoute();
-          widget.onRouteInfo?.call(roadInfo);
+          _lastReportMs = DateTime.now().millisecondsSinceEpoch;
+          _reportTracking();
         });
       }
     });
@@ -521,24 +566,6 @@ class _TrackingMapState extends State<TrackingMap> {
 
   double _fallbackSeconds(double meters) =>
       (meters / 1000 / 22 * 3600).clamp(60, 7200).toDouble();
-
-  CameraFit _fitFor(List<LatLng> route, double topInset) =>
-      CameraFit.bounds(
-        bounds: LatLngBounds.fromPoints(route),
-        padding: EdgeInsets.fromLTRB(36, topInset + 64, 36, 104),
-        maxZoom: 16.8,
-      );
-
-  void _fitRoute() {
-    if (!mounted) return;
-    final topInset = MediaQuery.paddingOf(context).top;
-    try {
-      _map.fitCamera(_fitFor(_route, topInset));
-    } catch (_) {
-      // The map may not be attached for a moment; the initial fit is still
-      // close to the final route.
-    }
-  }
 
   /// How far the courier is along the route, 0 (pickup) to 1 (drop-off).
   double _progressFor(OrderModel o, DateTime now) {
@@ -552,347 +579,453 @@ class _TrackingMapState extends State<TrackingMap> {
     return 0.06 + 0.86 * frac;
   }
 
-  String _fmtKm(double meters) {
-    if (meters <= 0) return '0.0 km';
-    return '${(meters / 1000).toStringAsFixed(1)} km';
-  }
-
-  String _fmtMin(double seconds) {
-    final mins = (seconds / 60).ceil();
-    return '${mins < 1 ? 1 : mins} min';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
+  /// Target progress driven by the live rider coordinates projected on the
+  /// OSRM route, with a time-based fallback when no GPS is available.
+  double _targetProgress(DateTime now) {
     final o = widget.order;
-    final cancelled = o.isCancelled;
-    final delivered = o.isDelivered && !cancelled;
-    final live = widget.live && !delivered && !cancelled;
-    final now = DateTime.now();
-    final gpsPoint = _gpsShownAt(now);
-    final usingGps = gpsPoint != null && !delivered && !cancelled;
-    final route = _route;
-    final pickupPoint = route.first;
-    final dropPoint = route.last;
-    final double progress;
-    final LatLng courierPoint;
-    if (delivered) {
-      progress = 1;
-      courierPoint = dropPoint;
-    } else if (cancelled) {
-      progress = 0;
-      courierPoint = pickupPoint;
-    } else if (usingGps) {
-      // Real rider position: place the badge at the GPS point and split the
-      // route where the rider is.
-      progress = _projectOnRoute(route, gpsPoint).progress;
-      courierPoint = gpsPoint;
-    } else {
-      progress = _progressFor(o, now);
-      courierPoint = _pointAt(route, progress);
+    if (o.isCancelled) return 0;
+    if (o.isDelivered) return 1;
+    if (o.status != OrderStatus.enRoute) return 0;
+    final gps = _orderGpsPoint(o);
+    if (gps != null && _route.length >= 2) {
+      return _projectOnRoute(_route, gps).progress;
     }
-    final split = _splitRoute(route, progress);
-    final pickupName = o.pickup.split(',').first.trim();
-    final remainingMeters = polylineMeters(split.remaining);
-    final remainingFraction =
-        o.status == OrderStatus.enRoute && _meters > 0
-        ? remainingMeters / _meters
-        : 1.0;
-    final etaSeconds = _durationSeconds * remainingFraction;
-    final distanceLabel = cancelled
-        ? 'Route'
-        : delivered
-        ? 'Arrived'
-        : o.status == OrderStatus.enRoute
-        ? '${_fmtKm(remainingMeters)} left · ${_fmtMin(etaSeconds)}'
-        : '${_fmtKm(_meters)} · ${_fmtMin(_durationSeconds)}';
+    return _progressFor(o, now);
+  }
 
-    final polylines = <Polyline>[
-      // White casing keeps the route clear over any street colour.
-      Polyline(points: route, strokeWidth: 10, color: Colors.white),
-      if (cancelled)
-        Polyline(points: route, strokeWidth: 5, color: kMuted)
-      else
-        Polyline(points: route, strokeWidth: 5.5, color: kBrand),
-    ];
+  double _currentProgress(DateTime now) {
+    final o = widget.order;
+    if (o.isCancelled) return 0;
+    if (o.isDelivered) return 1;
+    if (o.status != OrderStatus.enRoute) return 0;
+    if (!_progressInit) return _targetProgress(now);
+    return _displayedProgress.clamp(0.0, 1.0);
+  }
 
-    final markers = <Marker>[
-      Marker(
-        point: dropPoint,
-        width: 150,
-        height: 96,
-        child: _pin(
-          icon: Icons.home_rounded,
-          label: widget.zoneName,
-          filled: true,
-        ),
-      ),
-      Marker(
-        point: pickupPoint,
-        width: 150,
-        height: 96,
-        child: _pin(
-          icon: o.kind == OrderKind.gas
-              ? Icons.local_gas_station_rounded
-              : o.kind == OrderKind.groceries
-              ? Icons.storefront_rounded
-              : o.kind == OrderKind.parcel
-              ? Icons.inventory_2_rounded
-              : Icons.restaurant_rounded,
-          label: pickupName,
-          filled: false,
-        ),
-      ),
-      if (!delivered && !cancelled)
-        Marker(
-          point: courierPoint,
-          width: 66,
-          height: 66,
-          child: const _CourierBadge(),
-        ),
-    ];
-
-    return SizedBox(
-      height: widget.height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.vertical(
-              bottom: Radius.circular(widget.bottomRadius),
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                FlutterMap(
-                  mapController: _map,
-                  options: MapOptions(
-                    initialCameraFit: _fitFor(route, topInset),
-                    backgroundColor: const Color(0xFFEDF2EE),
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.none,
-                    ),
-                    minZoom: 10,
-                    maxZoom: 18,
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'cm.nebst.app',
-                      tileDisplay: const TileDisplay.fadeIn(
-                        duration: Duration(milliseconds: 180),
-                      ),
-                      // Soften the standard OSM colours towards the calm,
-                      // pale street map look of the Uber Eats tracking map.
-                      tileBuilder: (context, tileWidget, tile) => ColorFiltered(
-                        colorFilter: const ColorFilter.matrix(kMapToneMatrix),
-                        child: tileWidget,
-                      ),
-                    ),
-                    PolylineLayer(polylines: polylines),
-                    MarkerLayer(markers: markers),
-                  ],
-                ),
-                // Soft mint wash ties the street map to the NEBS T palette.
-                IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          kBrand.withValues(alpha: 0.05),
-                          Colors.white.withValues(alpha: 0.0),
-                          kBrand.withValues(alpha: 0.03),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Top controls.
-          Positioned(
-            top: topInset + 12,
-            left: 16,
-            right: 16,
-            child: Row(
-              children: [
-                _MapRoundButton(
-                  icon: Icons.arrow_back_rounded,
-                  tooltip: 'Back to Orders',
-                  onTap: widget.onBack,
-                ),
-                const SizedBox(width: 8),
-                _MapLabel(
-                  child: Text(
-                    'Order #${o.id}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: kInkDark,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                _MapLabel(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (live) ...[
-                        const PulsingDot(size: 6),
-                        const SizedBox(width: 5),
-                      ],
-                      Text(
-                        live
-                            ? (usingGps ? 'Live GPS' : 'Live tracking')
-                            : delivered
-                            ? 'Delivered'
-                            : 'Route',
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: kGreenDeep,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Distance chip, clear of the sheet overlap at the bottom.
-          Positioned(
-            left: 16,
-            bottom: 32,
-            child: _MapLabel(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_loadingRoute)
-                    const SizedBox(
-                      width: 10,
-                      height: 10,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 1.6,
-                        color: kBrand,
-                      ),
-                    )
-                  else
-                    const Icon(Icons.route_rounded, size: 12, color: kGreenDeep),
-                  const SizedBox(width: 5),
-                  Text(
-                    distanceLabel,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      color: kInkDark,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          // Map credit.
-          Positioned(
-            right: 14,
-            bottom: 32,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.82),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text(
-                '© OpenStreetMap contributors',
-                style: TextStyle(
-                  fontSize: 7.5,
-                  fontWeight: FontWeight.w600,
-                  color: kMuted,
-                ),
-              ),
-            ),
-          ),
-        ],
+  void _reportTracking() {
+    if (!mounted) return;
+    final o = widget.order;
+    final now = DateTime.now();
+    final progress = _currentProgress(now);
+    final remainingFraction = o.isCancelled
+        ? 1.0
+        : o.isDelivered
+        ? 0.0
+        : (1 - progress).clamp(0.0, 1.0);
+    widget.onTracking?.call(
+      TrackingInfo(
+        route: RoadRoute(_route, _meters, durationSeconds: _durationSeconds),
+        progress: progress,
+        remainingSeconds: _durationSeconds * remainingFraction,
+        remainingMeters: _meters * remainingFraction,
       ),
     );
   }
 
-  Widget _pin({
-    required IconData icon,
-    required String label,
-    required bool filled,
-  }) => Align(
-    alignment: Alignment.center,
-    child: Transform.translate(
-      offset: const Offset(0, 14),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: filled ? kGreen : kSurface,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: filled ? Colors.white : kInkDark,
-                width: filled ? 2.5 : 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: kInkDark.withValues(alpha: 0.18),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Icon(
-              icon,
-              size: 17,
-              color: filled ? Colors.white : kInkDark,
+  double _sheetPx(double height) {
+    final h = widget.sheetHeight.value;
+    return h > 0 ? h : height * 0.44;
+  }
+
+  /// Bottom padding matched to the sheet height so the whole route sits in
+  /// the map area visible above the sheet.
+  EdgeInsets _fitPadding(double height, double topInset) {
+    final top = topInset + 88;
+    final bottom = math.min(
+      _sheetPx(height) + 24,
+      math.max(92.0, height - top - 150),
+    );
+    // Side padding keeps the full destination callout inside the screen
+    // edge on 360 px wide phones too.
+    return EdgeInsets.fromLTRB(76, top, 76, bottom);
+  }
+
+  CameraFit _fitFor(List<LatLng> route, double topInset, double height) =>
+      CameraFit.bounds(
+        bounds: LatLngBounds.fromPoints(route),
+        padding: _fitPadding(height, topInset),
+        maxZoom: 16.8,
+      );
+
+  void _fitRoute() {
+    if (!mounted) return;
+    final height = _viewHeight;
+    if (height <= 0) return;
+    try {
+      _map.fitCamera(_fitFor(_route, _topInset, height));
+    } catch (_) {
+      // The map may not be attached for a moment; the next build refits.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final topInset = MediaQuery.paddingOf(context).top;
+        _viewHeight = height;
+        _topInset = topInset;
+
+        final o = widget.order;
+        final cancelled = o.isCancelled;
+        final delivered = o.isDelivered && !cancelled;
+        final live = widget.live && !delivered && !cancelled;
+        final now = DateTime.now();
+        final route = _route;
+        final pickupPoint = route.first;
+        final dropPoint = route.last;
+
+        final progress = _currentProgress(now);
+        final courierPoint = delivered || cancelled
+            ? dropPoint
+            : _pointAt(route, progress);
+
+        final split = _splitRoute(route, progress);
+        final remainingMeters = delivered
+            ? 0.0
+            : polylineMeters(split.remaining);
+        final remainingFraction = _meters > 0
+            ? (remainingMeters / _meters).clamp(0.0, 1.0)
+            : 0.0;
+        final etaTime = now.add(
+          Duration(seconds: (_durationSeconds * remainingFraction).round()),
+        );
+
+        final String dropLabel;
+        if (delivered) {
+          dropLabel = 'Delivered';
+        } else if (cancelled) {
+          dropLabel = 'Cancelled';
+        } else {
+          dropLabel = 'Dropoff by ${clock(etaTime.millisecondsSinceEpoch)}';
+        }
+
+        // Cased route: dark emerald casing under the bright #16A34A line,
+        // both drawn with rounded caps and joins.
+        final polylines = <Polyline>[
+          Polyline(
+            points: route,
+            strokeWidth: 7,
+            color: cancelled ? const Color(0xFFCBD5E1) : kGreenDeep,
+            strokeCap: StrokeCap.round,
+            strokeJoin: StrokeJoin.round,
+          ),
+          Polyline(
+            points: route,
+            strokeWidth: 4.5,
+            color: cancelled ? kMuted : const Color(0xFF16A34A),
+            strokeCap: StrokeCap.round,
+            strokeJoin: StrokeJoin.round,
+          ),
+        ];
+
+        final markers = <Marker>[
+          // Restaurant / depot pickup thumbnail above the pickup point.
+          Marker(
+            point: pickupPoint,
+            width: 48,
+            height: 48,
+            child: Transform.translate(
+              offset: const Offset(0, -46),
+              child: _PickupThumb(asset: pickupThumbFor(o)),
             ),
           ),
-          const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.95),
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: [
-                BoxShadow(
-                  color: kInkDark.withValues(alpha: 0.10),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
+          // Destination pin with dark ETA callout.
+          Marker(
+            point: dropPoint,
+            width: 150,
+            height: 96,
+            alignment: Alignment.bottomCenter,
+            child: _DropoffMarker(label: dropLabel),
+          ),
+          // Courier motorcycle marker gliding along the route.
+          if (!delivered && !cancelled)
+            Marker(
+              point: courierPoint,
+              width: 72,
+              height: 72,
+              child: const _CourierBadge(),
+            ),
+        ];
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            FlutterMap(
+              mapController: _map,
+              options: MapOptions(
+                initialCameraFit: _fitFor(route, topInset, height),
+                backgroundColor: const Color(0xFFECECEC),
+                interactionOptions: const InteractionOptions(
+                  flags:
+                      InteractiveFlag.drag |
+                      InteractiveFlag.pinchMove |
+                      InteractiveFlag.pinchZoom |
+                      InteractiveFlag.doubleTapZoom |
+                      InteractiveFlag.flingAnimation |
+                      InteractiveFlag.scrollWheelZoom,
                 ),
+                minZoom: 9,
+                maxZoom: 19,
+              ),
+              children: [
+                // Clean, light, key-free street tiles (Esri Light Gray Canvas
+                // base). Pale roads and no cluttered labels, so junctions and
+                // the emerald route read clearly like Bolt / Uber Eats maps.
+                TileLayer(
+                  urlTemplate:
+                      'https://server.arcgisonline.com/ArcGIS/rest/services/'
+                      'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                  userAgentPackageName: 'cm.nebst.app',
+                  maxNativeZoom: 16,
+                  maxZoom: 19,
+                  tileDisplay: const TileDisplay.fadeIn(
+                    duration: Duration(milliseconds: 150),
+                  ),
+                ),
+                PolylineLayer(polylines: polylines),
+                MarkerLayer(markers: markers),
               ],
             ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 104),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 9.4,
-                  fontWeight: FontWeight.w800,
-                  color: kInkDark,
+            // Soft top fade so the top controls stay readable on the map.
+            IgnorePointer(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Container(
+                  height: topInset + 92,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.62),
+                        Colors.white.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
+            // Top-left back button and top-center order pill.
+            Positioned(
+              top: topInset + 12,
+              left: 14,
+              right: 14,
+              child: SizedBox(
+                height: 40,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _MapRoundButton(
+                        icon: Icons.arrow_back_rounded,
+                        tooltip: 'Back to Orders',
+                        onTap: widget.onBack,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 48),
+                      child: _TopPill(
+                        label: delivered
+                            ? 'Order #${o.id} • Delivered'
+                            : cancelled
+                            ? 'Order #${o.id} • Cancelled'
+                            : 'Order #${o.id} • Live tracking',
+                        live: live,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Expand / show details toggle and Recenter button float just
+            // above the sheet edge so they never sit under it.
+            ValueListenableBuilder<double>(
+              valueListenable: widget.sheetHeight,
+              builder: (context, sheetPx, _) {
+                final bottom = (sheetPx > 0 ? sheetPx : height * 0.44) + 12;
+                return Positioned(
+                  right: 14,
+                  bottom: bottom,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ValueListenableBuilder<bool>(
+                        valueListenable: widget.mapExpanded,
+                        builder: (context, expanded, _) => _MapRoundButton(
+                          icon: expanded
+                              ? Icons.close_fullscreen_rounded
+                              : Icons.open_in_full_rounded,
+                          tooltip: expanded ? 'Show order details' : 'Expand map',
+                          onTap: widget.onToggleMap,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _MapRoundButton(
+                        icon: Icons.my_location_rounded,
+                        tooltip: 'Recenter map',
+                        onTap: _fitRoute,
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            if (_loadingRoute)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: topInset + 64,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.94),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: kInkDark.withValues(alpha: 0.08),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 10,
+                          height: 10,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.6,
+                            color: kBrand,
+                          ),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Finding the best road route',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: kInkDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Circular thumbnail of the restaurant / depot shown at the pickup point.
+class _PickupThumb extends StatelessWidget {
+  const _PickupThumb({required this.asset});
+  final String asset;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 42,
+    height: 42,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: kSurface,
+      border: Border.all(color: Colors.white, width: 2.5),
+      boxShadow: [
+        BoxShadow(
+          color: kInkDark.withValues(alpha: 0.24),
+          blurRadius: 10,
+          offset: const Offset(0, 4),
+        ),
+      ],
+    ),
+    child: ClipOval(
+      child: Image.asset(
+        asset,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const ColoredBox(
+          color: kGreenSoft,
+          child: Icon(
+            Icons.storefront_rounded,
+            size: 18,
+            color: kGreenDeep,
           ),
-        ],
+        ),
       ),
     ),
   );
 }
 
-/// Courier badge with a soft pulsing halo, centred on the courier point.
+/// Destination pin with a dark ETA callout bubble above it.
+class _DropoffMarker extends StatelessWidget {
+  const _DropoffMarker({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.bottomCenter,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: kInkDark,
+            borderRadius: BorderRadius.circular(11),
+            boxShadow: [
+              BoxShadow(
+                color: kInkDark.withValues(alpha: 0.28),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+              height: 1.1,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        SizedBox(
+          width: 40,
+          height: 42,
+          child: Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              Icon(
+                Icons.location_on_rounded,
+                size: 42,
+                color: kGreen,
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 9),
+                child: Icon(Icons.home_rounded, size: 13, color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Courier motorcycle badge with a soft pulsing halo, centred on the courier.
 class _CourierBadge extends StatefulWidget {
   const _CourierBadge();
 
@@ -918,7 +1051,7 @@ class _CourierBadgeState extends State<_CourierBadge>
     animation: _pulse,
     builder: (context, child) {
       final t = _pulse.value;
-      final halo = 30 + 26 * t;
+      final halo = 34 + 24 * t;
       return Stack(
         alignment: Alignment.center,
         children: [
@@ -927,27 +1060,27 @@ class _CourierBadgeState extends State<_CourierBadge>
             height: halo,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: kBrand.withValues(alpha: 0.30 * (1 - t)),
+              color: kBrand.withValues(alpha: 0.28 * (1 - t)),
             ),
           ),
           Container(
-            width: 44,
-            height: 44,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.96),
+              color: Colors.white.withValues(alpha: 0.98),
               boxShadow: [
                 BoxShadow(
-                  color: kInkDark.withValues(alpha: 0.20),
-                  blurRadius: 10,
+                  color: kInkDark.withValues(alpha: 0.22),
+                  blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),
               ],
             ),
           ),
           Container(
-            width: 36,
-            height: 36,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: kGreen,
@@ -962,7 +1095,7 @@ class _CourierBadgeState extends State<_CourierBadge>
             ),
             child: const Icon(
               Icons.two_wheeler_rounded,
-              size: 18,
+              size: 19,
               color: Colors.white,
             ),
           ),
@@ -972,29 +1105,44 @@ class _CourierBadgeState extends State<_CourierBadge>
   );
 }
 
-class _MapLabel extends StatelessWidget {
-  const _MapLabel({
-    required this.child,
-    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-  });
-  final Widget child;
-  final EdgeInsets padding;
+class _TopPill extends StatelessWidget {
+  const _TopPill({required this.label, required this.live});
+  final String label;
+  final bool live;
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: padding,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
     decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.94),
-      borderRadius: BorderRadius.circular(20),
+      color: Colors.white.withValues(alpha: 0.97),
+      borderRadius: BorderRadius.circular(22),
       boxShadow: [
         BoxShadow(
-          color: kInkDark.withValues(alpha: 0.08),
-          blurRadius: 8,
-          offset: const Offset(0, 3),
+          color: kInkDark.withValues(alpha: 0.12),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
         ),
       ],
     ),
-    child: child,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (live) ...[const PulsingDot(size: 6), const SizedBox(width: 6)],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: kInkDark,
+              letterSpacing: -0.1,
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -1015,17 +1163,17 @@ class _MapRoundButton extends StatelessWidget {
       button: true,
       label: tooltip,
       child: Material(
-        color: Colors.white.withValues(alpha: 0.96),
+        color: Colors.white.withValues(alpha: 0.98),
         elevation: 2,
-        shadowColor: kInkDark.withValues(alpha: 0.20),
+        shadowColor: kInkDark.withValues(alpha: 0.22),
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: SizedBox(
-            width: 38,
-            height: 38,
-            child: Icon(icon, size: 19, color: kInkDark),
+            width: 40,
+            height: 40,
+            child: Icon(icon, size: 20, color: kInkDark),
           ),
         ),
       ),

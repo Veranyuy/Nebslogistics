@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../services/current_location.dart';
 import '../theme.dart';
+import '../widgets/checkout_sheet.dart';
 import '../widgets/city_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/item_sheet.dart';
@@ -186,6 +187,7 @@ class _HomeScreenState extends State<HomeScreen>
     ];
 
     final featured = _featuredDishes(state);
+    final pastOrders = state.allOrders.where((o) => !o.isLive).toList();
 
     return ListView(
       padding: EdgeInsets.zero,
@@ -344,7 +346,7 @@ class _HomeScreenState extends State<HomeScreen>
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
             child: SectionHeader(
-              title: 'Featured items',
+              title: 'Special offers',
               action: 'See all',
               onAction: () => state.selectTab(AppScreen.vendor),
             ),
@@ -373,6 +375,45 @@ class _HomeScreenState extends State<HomeScreen>
                         qty: 1,
                       ),
                     ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+        if (pastOrders.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+            child: SectionHeader(
+              title: 'Order again',
+              action: 'Orders',
+              onAction: () => state.open(AppScreen.orders),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: SizedBox(
+              height: 188,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: pastOrders.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (_, i) {
+                  final o = pastOrders[i];
+                  return _OrderAgainCard(
+                    order: o,
+                    image: _orderImage(state, o),
+                    onTap: () => state.openOrder(o.id),
+                    onReorder: () {
+                      final draft = state.draftFrom(o.id);
+                      if (draft == null) return;
+                      showCheckoutSheet(
+                        context,
+                        draft,
+                        zoneId: state.zoneFor(o.id),
+                      );
+                    },
                   );
                 },
               ),
@@ -1247,7 +1288,120 @@ class _HomeChip extends StatelessWidget {
   );
 }
 
-/// Square dish card in the Home "Featured items" carousel.
+/// Photo of the shop or service of a past order, for the Order again rail.
+String _orderImage(AppState state, OrderModel o) {
+  if (o.kind == OrderKind.gas) return 'assets/img/gas/tradex.jpg';
+  if (o.kind == OrderKind.parcel) return 'assets/img/parcel.jpg';
+  final pickup = o.pickup.toLowerCase();
+  for (final v in state.allVendors) {
+    final first = v.name.toLowerCase().split(' ').first;
+    if (pickup.contains(v.name.toLowerCase()) || pickup.contains(first)) {
+      return v.img;
+    }
+  }
+  if (o.kind == OrderKind.groceries) {
+    return 'assets/img/vendors/bota-market.jpg';
+  }
+  return 'assets/img/vendors/half-mile.jpg';
+}
+
+/// Compact "Order again" card in the Home rail: photo, shop, total, reorder.
+class _OrderAgainCard extends StatelessWidget {
+  const _OrderAgainCard({
+    required this.order,
+    required this.image,
+    required this.onTap,
+    required this.onReorder,
+  });
+  final OrderModel order;
+  final String image;
+  final VoidCallback onTap;
+  final VoidCallback onReorder;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 148,
+    child: Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        splashColor: kBrand.withValues(alpha: 0.08),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.asset(
+                image,
+                width: 148,
+                height: 86,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.high,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              order.pickup,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.8,
+                fontWeight: FontWeight.w800,
+                color: kInkDark,
+                height: 1.25,
+                letterSpacing: -0.2,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${xaf(order.totalXaf)} • ${whenLabel(order.placedAt)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 9.8,
+                fontWeight: FontWeight.w500,
+                color: kMuted,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Semantics(
+              button: true,
+              label: 'Reorder from ${order.pickup}',
+              child: Material(
+                color: kGreenSoft,
+                shape: StadiumBorder(
+                  side: BorderSide(color: kBrand.withValues(alpha: 0.25)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onReorder,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      'Reorder',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: kGreenDeep,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Square dish card in the Home "Special offers" carousel.
 class _FeaturedItemCard extends StatelessWidget {
   const _FeaturedItemCard({
     required this.vendor,

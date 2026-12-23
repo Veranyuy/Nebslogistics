@@ -137,10 +137,11 @@ class AppShell extends StatelessWidget {
             state.screen == AppScreen.vendor ||
             state.screen == AppScreen.gas) &&
         state.cartCount > 0;
+    // Live tracking is a full-screen map with its own draggable sheet, so the
+    // bottom navigation bar stays hidden there and never overlaps the sheet.
     final showNav =
         state.screen == AppScreen.home ||
         state.screen == AppScreen.vendor ||
-        state.screen == AppScreen.order ||
         state.screen == AppScreen.orders;
 
     return Scaffold(
